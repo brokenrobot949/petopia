@@ -1,0 +1,530 @@
+// Buttons, trays and cards on top of the room. Big pictures first, words second.
+import { drawIcon } from '../art/icons.js';
+import { drawPet } from '../art/pet.js';
+import { portrait } from '../world/poses.js';
+import { ITEMS, FOODS } from '../../data/items.js';
+import { SPECIES, COLLARS, NAMES } from '../../data/pets.js';
+import { BAL } from '../../data/balance.js';
+import { adoptPrice, adopt, buy, heartsOf, finishTreats } from '../core/rules.js';
+import { backupFile, readBackup, save, wipe } from '../core/save.js';
+import { Treats } from '../games/treats.js';
+import { tuck } from '../world/activities.js';
+import * as sound from '../audio/sound.js';
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
+  return e;
+}
+
+// A picture drawn at the size it is shown.
+function pic(name, size = 100) {
+  const c = document.createElement('canvas');
+  const d = Math.min(2, devicePixelRatio || 1);
+  c.width = c.height = size * d;
+  c.className = 'pic';
+  c.setAttribute('aria-hidden', 'true');
+  const x = c.getContext('2d');
+  x.scale(d, d);
+  x.translate(size / 2, size / 2);
+  drawIcon(x, name, size);
+  return c;
+}
+
+// Taps that work for small fingers: the press may slide a little, and other fingers are ignored.
+function onTap(node, fn) {
+  let id = null;
+  node.addEventListener('pointerdown', (e) => { id = e.pointerId; node.classList.add('down'); });
+  const clear = () => { id = null; node.classList.remove('down'); };
+  node.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== id) return;
+    clear();
+    const r = node.getBoundingClientRect();
+    if (e.clientX > r.left - 20 && e.clientX < r.right + 20 && e.clientY > r.top - 20 && e.clientY < r.bottom + 20) fn(e);
+  });
+  node.addEventListener('pointercancel', clear);
+  node.addEventListener('click', (e) => { if (e.detail === 0) fn(e); }); // keyboard
+  return node;
+}
+
+function button(icon, label, fn, cls = '') {
+  const b = el('button', `btn ${cls}`, pic(icon), label ? el('span', 'label', label) : null);
+  b.type = 'button';
+  b.dataset.icon = icon;
+  b.setAttribute('aria-label', label || icon);
+  return fn ? onTap(b, () => { sound.play('tap'); fn(); }) : b;
+}
+
+export class UI {
+  constructor(game) {
+    this.game = game;
+    this.shown = 0;
+    this.trayName = 'none';
+    this.anims = new Map(); // live pet pictures inside cards
+    this.t = 0;
+
+    this.coins = $('coins');
+    this.coins.append(pic('coin', 60), (this.count = el('b', '', '0')));
+    onTap(this.coins, () => this.say(this.game.state.coins === 1 ? 'You have 1 coin.' : `You have ${this.game.state.coins} coins.`));
+    $('corner').append(button('shop', 'Shop', () => this.openShop()), button('pets', 'Pets', () => this.openPets()));
+    this.setupGear();
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.canClose) this.closeSheet(); });
+  }
+
+  get world() { return this.game.world; }
+  get state() { return this.game.state; }
+  say(text, o) { this.game.say(text, o); }
+
+  // ---------- coins ----------
+
+  refresh() {
+    const flying = this.world.particles.filter((p) => p.type === 'coin').length;
+    this.shown = Math.max(0, this.state.coins - flying);
+    this.showCoins();
+    const wanted = new Set(this.state.pets.map((p) => p.wish));
+    for (const b of $('tray').querySelectorAll('[data-kind]')) b.classList.toggle('wanted', wanted.has(b.dataset.kind));
+    const cheapest = Math.min(adoptPrice(this.state) ?? Infinity, ...ITEMS.filter((i) => !this.state.owned.includes(i.id)).map((i) => i.price));
+    $('corner').firstChild.classList.toggle('wanted', this.state.pets.length > 0 && this.state.coins >= cheapest);
+  }
+
+  showCoins() { this.count.textContent = this.shown; }
+
+  coinLanded() {
+    this.shown = Math.min(this.state.coins, this.shown + 1);
+    this.showCoins();
+    this.coins.classList.remove('bump');
+    void this.coins.offsetWidth;
+    this.coins.classList.add('bump');
+  }
+
+  coinSpot() {
+    const r = this.coins.firstChild.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  // ---------- trays ----------
+
+  showHud(on) { document.body.classList.toggle('playing', on); }
+
+  showTray(name) {
+    this.trayName = name;
+    const tray = $('tray');
+    tray.replaceChildren();
+    tray.hidden = name === 'none';
+    // No shopping in the middle of a bath, a game or a nap.
+    document.body.classList.toggle('hushed', name === 'none' || name === 'sleep');
+    const add = (b, kind) => { if (kind) b.dataset.kind = kind; tray.append(b); return b; };
+    const back = () => add(button('back', '', () => this.showTray('main'), 'small'));
+    const w = this.world;
+    if (name === 'main') {
+      add(button('food', 'Food', () => this.showTray('food')), 'food');
+      add(button('bath', 'Bath', () => w.startBath()), 'bath');
+      add(button('play', 'Play', () => this.showTray('play')), 'play');
+      add(button('sleep', 'Sleep', () => w.startSleep()), 'sleep');
+    } else if (name === 'food') {
+      back();
+      for (const f of FOODS) this.draggable(add(button(f.id, f.name, null)), f.id, this.foodDrag(f.id));
+    } else if (name === 'play') {
+      back();
+      add(button('bubbles', 'Bubbles', () => { if (!w.soapParty) w.startBubbles(); this.showTray('main'); }));
+      add(button('treats', 'Treats', () => this.startTreats()));
+      if (w.ball) add(button('ball', 'Ball', () => { this.showTray('main'); this.tossBall(); }));
+    } else if (name === 'sleep') {
+      this.draggable(add(button('blanket', 'Blanket', null)), 'blanket', this.blanketDrag());
+      add(button('sun', 'Wake up', () => w.wakeUp()));
+    }
+    this.refresh();
+  }
+
+  // Things picked up from the tray follow the finger as a floating picture.
+  draggable(node, icon, hooks) {
+    node.addEventListener('pointerdown', (e) => {
+      if (this.ghost) return;
+      node.setPointerCapture(e.pointerId);
+      const ghost = (this.ghost = pic(icon, 110));
+      ghost.classList.add('ghost');
+      document.body.append(ghost);
+      const from = { x: e.clientX, y: e.clientY };
+      let far = false;
+      const at = (ev) => {
+        // Held a little above the finger so it can be seen.
+        const p = { x: ev.clientX, y: ev.clientY - 46 };
+        ghost.style.transform = `translate(${p.x - 55}px, ${p.y - 55}px)`;
+        return this.world.toWorld(p.x, p.y);
+      };
+      at(e);
+      sound.play('tap');
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        const p = at(ev);
+        if (!far && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) > 14) { far = true; hooks.start(p); }
+        if (far) hooks.move(p);
+      };
+      const end = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        node.removeEventListener('pointermove', move);
+        node.removeEventListener('pointerup', end);
+        node.removeEventListener('pointercancel', end);
+        ghost.remove();
+        this.ghost = null;
+        const r = $('tray').getBoundingClientRect();
+        const home = ev.type === 'pointercancel' || (ev.clientY - 46 > r.top && ev.clientX > r.left && ev.clientX < r.right);
+        if (far) hooks.end(at(ev), home); else if (ev.type !== 'pointercancel') hooks.tap();
+      };
+      node.addEventListener('pointermove', move);
+      node.addEventListener('pointerup', end);
+      node.addEventListener('pointercancel', end);
+    });
+    node.addEventListener('click', (e) => { if (e.detail === 0) hooks.tap(); });
+  }
+
+  foodDrag(id) {
+    const w = this.world;
+    const done = () => { if (this.trayName === 'food') this.showTray('main'); };
+    return {
+      start: (p) => w.holdFood(id, p.x, p.y),
+      move: (p) => w.moveFood(p.x, p.y),
+      end: (p, home) => { w.moveFood(p.x, p.y); w.dropFood(home); if (!home) done(); },
+      tap: () => { const a = w.helper('food'); w.tossFood(id, a.x + (a.x > 0 ? -1 : 1) * 190, 330, a); done(); },
+    };
+  }
+
+  blanketDrag() {
+    const w = this.world;
+    const near = (p) => w.actors.filter((a) => a.wantsTuck && !a.blanket)
+      .map((a) => ({ a, d: Math.hypot(a.x - p.x, a.y - 60 - p.y) })).sort((x, y) => x.d - y.d)[0];
+    return {
+      start() {}, move() {},
+      end: (p) => { const n = near(p); if (n && n.d < 230) tuck(w, n.a); },
+      tap: () => { const n = near({ x: 0, y: 700 }); if (n) tuck(w, n.a); else this.say('Wait for them to lie down.', { quiet: true }); },
+    };
+  }
+
+  tossBall() {
+    const b = this.world.ball;
+    if (b.carrier || b.held) return;
+    const v = Math.random() < 0.5 ? -1 : 1;
+    const g = this.world.grabBall(b.x, b.y - 30);
+    g.up();
+    b.vx = v * 520;
+    b.vz = 720;
+  }
+
+  // Tapping a pet's thought bubble does what it wishes for.
+  grant(kind, a) {
+    const w = this.world;
+    if (kind === 'food' || kind === 'play') { sound.play('tap'); this.showTray(kind); } else if (kind === 'bath') w.startBath(a);
+    else if (kind === 'sleep') w.startSleep(a);
+    else { sound.play(a.voice); this.say(`Rub ${a.pet.name} to give a cuddle.`); }
+  }
+
+  // ---------- treat game ----------
+
+  startTreats() {
+    const w = this.world;
+    const a = w.helper('play');
+    w.selected = a;
+    a.run(null);
+    this.showTray('none');
+    w.cam = { x: 0, y: w.view.y0 + w.view.h / 2, z: 1 };
+    w.treats = new Treats(w, a, (caught) => this.endTreats(a, caught));
+    w.mode = 'game';
+    this.say('Catch the treats!');
+  }
+
+  endTreats(a, caught) {
+    const w = this.world;
+    const r = finishTreats(this.state, caught);
+    sound.play('fanfare');
+    for (let i = 0; i < r.coins; i++) w.flyCoin(w.treats.x, w.treats.ground - 260, i * 0.12);
+    this.game.changed();
+    this.say(`${a.pet.name} caught ${caught}!${r.best && caught > 5 ? ' Your best ever!' : ''}`);
+    const card = el('div', 'result', el('div', 'big', String(caught)), pic('treats', 130),
+      el('div', 'earned', pic('coin', 46), el('b', '', `+${r.coins}`)),
+      button('yes', '', () => {
+        this.closeSheet();
+        w.mode = 'free';
+        w.treats = null;
+        this.showTray('main');
+        w.reward(a, 'play');
+      }, 'go'));
+    this.openSheet(card, { close: false, cls: 'narrow' });
+  }
+
+  // ---------- cards ----------
+
+  openSheet(content, { close = true, cls = '', title = '', onClose = null } = {}) {
+    this.onClose = onClose;
+    this.canClose = close;
+    const panel = el('div', `panel ${cls}`, title ? el('h2', '', title) : null, content);
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', title || 'PETopia');
+    if (close) panel.append(button('close', '', () => this.closeSheet(), 'small close'));
+    $('sheet').replaceChildren(panel);
+    $('sheet').hidden = false;
+    for (const c of this.anims.keys()) if (!c.isConnected) this.anims.delete(c);
+  }
+
+  closeSheet() {
+    this.anims.clear();
+    $('sheet').hidden = true;
+    $('sheet').replaceChildren();
+    this.canClose = false;
+    const f = this.onClose;
+    this.onClose = null;
+    f?.();
+  }
+
+  get sheetOpen() { return !$('sheet').hidden; }
+
+  // A live picture of a pet. `look` is read every frame, so colors can change while it is showing.
+  petPic(look, size = 190, act = () => 'sit') {
+    const c = document.createElement('canvas');
+    const d = Math.min(2, devicePixelRatio || 1);
+    c.width = c.height = size * d;
+    c.className = 'petpic';
+    const x = c.getContext('2d');
+    const o = Math.random() * 9;
+    this.anims.set(c, (t) => {
+      const l = look();
+      x.setTransform(d, 0, 0, d, 0, 0);
+      x.clearRect(0, 0, size, size);
+      const s = size / (l.species === 'bunny' ? 375 : 320); // leave room for long ears
+      x.translate(size / 2 - 12 * s, size * 0.94);
+      x.scale(s, s);
+      drawPet(x, { species: l.species, coat: SPECIES[l.species].coats[l.coat] }, portrait(t + o, act()), { collar: l.collar });
+    });
+    return c;
+  }
+
+  frame(dt) {
+    this.t += dt;
+    for (const fn of this.anims.values()) fn(this.t);
+  }
+
+  hearts(n) {
+    const row = el('div', 'hearts');
+    for (let i = 0; i < 5; i++) row.append(pic(i < n ? 'cuddle' : 'heartEmpty', 30));
+    row.setAttribute('aria-label', `${n} of 5 hearts`);
+    return row;
+  }
+
+  price(n) { return el('span', 'price', pic('coin', 30), String(n)); }
+
+  // ---------- shop ----------
+
+  openShop(picked = null) {
+    const { state } = this;
+    const grid = el('div', 'grid');
+    const need = (n) => { const m = n - state.coins; this.say(m === 1 ? 'You need 1 more coin.' : `You need ${m} more coins.`); sound.play('no'); };
+    const petCost = adoptPrice(state);
+    if (petCost !== null) {
+      const ok = state.coins >= petCost;
+      const card = el('button', `card newpet ${ok ? 'ok' : ''}`, pic('pets', 100), el('b', '', 'New Pet'), this.price(petCost));
+      onTap(card, () => (ok ? this.openAdopt() : need(petCost)));
+      grid.append(card);
+    }
+    for (const item of ITEMS) {
+      const mine = state.owned.includes(item.id);
+      const ok = !mine && state.coins >= item.price;
+      const on = picked === item.id;
+      const card = el('button', `card ${mine ? 'mine' : ok ? 'ok' : ''} ${on ? 'picked' : ''}`, pic(item.id, 120), el('b', '', item.name),
+        mine ? el('span', 'price got', pic('yes', 26)) : on ? el('span', 'price take', pic('yes', 30), String(item.price)) : this.price(item.price));
+      card.dataset.item = item.id;
+      onTap(card, () => {
+        if (mine) { sound.play('tap'); this.say(item.say); return; }
+        if (!ok) { need(item.price); return; }
+        if (!on) { sound.play('tap'); this.say(item.say); this.openShop(item.id); return; }
+        buy(state, item.id);
+        sound.play('buy');
+        this.closeSheet();
+        this.world.addThing(item.id);
+        this.game.changed();
+      });
+      grid.append(card);
+    }
+    this.openSheet(grid, { title: 'Shop', cls: 'wide' });
+  }
+
+  // ---------- pets ----------
+
+  openPets() {
+    const { state } = this;
+    const row = el('div', 'petrow');
+    for (const p of state.pets) {
+      let joy = 0;
+      const card = el('div', 'petcard', this.petPic(() => p, 190, () => (this.t < joy ? 'joy' : 'sit')),
+        el('b', 'name', p.name), this.hearts(heartsOf(p)),
+        el('div', 'fav', pic('cuddle', 24), pic(p.foundFavorite ? p.favorite : 'question', 44)));
+      onTap(card, () => {
+        joy = this.t + 1.4;
+        sound.play(SPECIES[p.species].sound);
+        this.world.selected = this.world.actorOf(p);
+        const food = FOODS.find((f) => f.id === p.favorite).many;
+        this.say(p.foundFavorite ? `${p.name} loves ${food}!` : `${p.name} has a favorite food. Can you find it?`);
+      });
+      row.append(card);
+    }
+    const cost = adoptPrice(state);
+    if (cost !== null) {
+      const ok = state.coins >= cost;
+      const card = el('button', `petcard add ${ok ? 'ok' : ''}`, pic('pets', 110), el('b', 'name', 'New Pet'), this.price(cost));
+      onTap(card, () => {
+        if (ok) this.openAdopt();
+        else { sound.play('no'); this.say(`You need ${cost - state.coins} more coins.`); }
+      });
+      row.append(card);
+    }
+    this.openSheet(row, { title: 'My Pets', cls: 'wide' });
+  }
+
+  openAdopt(first = false) {
+    const choice = { species: null, coat: 0, collar: COLLARS[(this.state.nextId - 1) % COLLARS.length] };
+    const coats = { puppy: 0, kitten: 0, bunny: 0 };
+    const row = el('div', 'petrow');
+    const dots = el('div', 'dots');
+    const go = button('yes', '', () => this.openNaming(choice, first), 'go');
+    go.disabled = true;
+    let joy = 0;
+    const showDots = () => {
+      dots.replaceChildren(...SPECIES[choice.species].coats.map((c, i) => {
+        const d = el('button', `dot ${i === choice.coat ? 'on' : ''}`);
+        d.style.background = c.fur;
+        d.setAttribute('aria-label', `Color ${i + 1}`);
+        return onTap(d, () => { choice.coat = coats[choice.species] = i; sound.play('pop'); showDots(); });
+      }));
+    };
+    for (const [species, s] of Object.entries(SPECIES)) {
+      const card = el('button', 'petcard', this.petPic(() => ({ species, coat: coats[species], collar: choice.collar }), 210, () => (choice.species === species && this.t < joy ? 'joy' : 'sit')), el('b', 'name', s.name));
+      card.dataset.species = species;
+      onTap(card, () => {
+        choice.species = species;
+        choice.coat = coats[species];
+        joy = this.t + 1.5;
+        for (const o of row.children) o.classList.toggle('picked', o === card);
+        sound.play(s.sound);
+        this.say(`A ${s.name.toLowerCase()}!`);
+        go.disabled = false;
+        showDots();
+      });
+      row.append(card);
+    }
+    this.openSheet(el('div', 'stack', row, el('div', 'bottom', dots, go)), { title: 'Choose a pet', close: !first, cls: 'wide' });
+    this.say('Who would you like to take home?');
+  }
+
+  openNaming(choice, first, rename = null) {
+    let name = '';
+    const used = new Set(this.state.pets.map((p) => p.name));
+    const grid = el('div', 'names');
+    const go = button('yes', '', () => {
+      if (rename) { rename.name = name; this.game.changed(); this.openPets(); return; }
+      const pet = adopt(this.state, choice.species, choice.coat, name);
+      if (!pet) return;
+      pet.collar = choice.collar;
+      this.closeSheet();
+      sound.play('fanfare');
+      this.world.addPet(pet);
+      this.game.changed();
+      this.say(`Welcome home, ${name}!`);
+      if (first) this.game.begin();
+    }, 'go');
+    go.disabled = true;
+    const input = el('input', 'typed');
+    input.maxLength = 12;
+    input.placeholder = 'Type a name';
+    input.setAttribute('aria-label', 'Type a name');
+    input.autocomplete = 'off';
+    const choose = (n, node) => {
+      name = n;
+      go.disabled = !n;
+      for (const o of grid.children) o.classList.toggle('on', o === node);
+    };
+    input.addEventListener('input', () => choose(input.value.trim(), null));
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+    const deal = () => {
+      const pool = NAMES.filter((n) => !used.has(n)).sort(() => Math.random() - 0.5).slice(0, 6);
+      grid.replaceChildren(...pool.map((n) => {
+        const b = el('button', 'namebtn', n);
+        return onTap(b, () => { input.value = ''; choose(n, b); sound.play('pop'); this.say(n); });
+      }));
+    };
+    deal();
+    const side = el('div', 'stack', grid, el('div', 'bottom', button('dice', '', () => { deal(); choose(input.value.trim(), null); }, 'small'), input, go));
+    this.openSheet(el('div', 'naming', this.petPic(() => choice, 250), side), { title: 'What is their name?', close: !first, cls: 'wide' });
+    this.say('What is their name?');
+  }
+
+  // ---------- grown-ups ----------
+
+  setupGear() {
+    const b = button('gear', '', null, 'gear');
+    b.setAttribute('aria-label', 'Grown-ups: press and hold');
+    let timer = 0;
+    const stop = () => { clearTimeout(timer); b.classList.remove('holding'); };
+    b.addEventListener('pointerdown', () => { stop(); b.classList.add('holding'); timer = setTimeout(() => { stop(); this.openParents(); }, 1500); });
+    for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { if (b.classList.contains('holding')) this.say('Grown-ups: press and hold.', { quiet: true }); stop(); });
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.openParents(); });
+    $('gearspot').append(b);
+  }
+
+  openParents() {
+    const { state, game } = this;
+    const s = state.settings;
+    const save1 = () => { game.applySettings(); game.changed(); };
+    const toggle = (key, text) => {
+      const b = el('button', `switch ${s[key] ? 'on' : ''}`, el('i'));
+      b.setAttribute('role', 'switch');
+      b.setAttribute('aria-checked', s[key]);
+      b.setAttribute('aria-label', text);
+      onTap(b, () => { s[key] = !s[key]; b.classList.toggle('on', s[key]); b.setAttribute('aria-checked', s[key]); save1(); });
+      return el('div', 'line', el('span', '', text), b);
+    };
+    const times = el('div', 'chips', ...[0, 10, 15, 20, 30, 45].map((m) => {
+      const b = el('button', `chip ${s.sleepyMinutes === m ? 'on' : ''}`, m ? `${m} min` : 'Off');
+      return onTap(b, () => { s.sleepyMinutes = m; game.played = 0; for (const o of times.children) o.classList.toggle('on', o === b); save1(); });
+    }));
+    const note = el('p', 'note');
+    const act = (text, fn, cls = '') => onTap(el('button', `chip ${cls}`, text), fn);
+    const file = el('input');
+    file.type = 'file';
+    file.accept = '.json,application/json';
+    file.hidden = true;
+    file.addEventListener('change', async () => {
+      const back = file.files[0] && (await readBackup(file.files[0]));
+      if (!back) { note.textContent = 'That file isn’t a PETopia backup.'; return; }
+      save(back);
+      game.leaving = true;
+      location.reload();
+    });
+    const resting = state.restUntil > Date.now();
+    const erase = act('Start over', () => {
+      if (!erase.dataset.sure) { erase.dataset.sure = '1'; erase.textContent = 'Erase all pets? Tap again'; erase.classList.add('danger'); return; }
+      wipe();
+      game.leaving = true;
+      location.reload();
+    });
+    const names = state.pets.map((p) => act(`Rename ${p.name}`, () => this.openNaming(p, false, p)));
+    this.openSheet(el('div', 'parents',
+      toggle('sound', 'Sound effects'), toggle('music', 'Music'), toggle('voice', 'Spoken words'),
+      el('div', 'line tall', el('span', '', 'Pets get sleepy after'), times),
+      el('p', 'note', `When the time is up, the pets ask for bed. Once they are tucked in, they sleep for ${BAL.restMinutes} minutes.`),
+      resting ? el('div', 'line', el('span', '', 'Pets are resting'), act('Wake them now', () => { this.closeSheet(); game.endRest(); })) : null,
+      names.length ? el('div', 'line tall', el('span', '', 'Names'), el('div', 'chips', ...names)) : null,
+      el('div', 'line tall', el('span', '', 'Saved game'), el('div', 'chips',
+        act('Save a backup', () => {
+          const a = el('a');
+          a.href = URL.createObjectURL(backupFile(state));
+          a.download = 'petopia-backup.json';
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          note.textContent = 'Backup saved to this device’s downloads.';
+        }),
+        act('Load a backup', () => file.click()), erase)),
+      note, file, el('p', 'note', `PETopia ${self.PETOPIA_VERSION}`),
+    ), { title: 'For grown-ups', cls: 'wide scroll' });
+  }
+}

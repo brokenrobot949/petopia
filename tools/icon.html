@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>PETopia app icon (dev only)</title>
+<style>html,body{margin:0;overflow:hidden}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+import { SPECIES } from '../data/pets.js';
+import { drawPet } from '../js/art/pet.js';
+import { portrait } from '../js/world/poses.js';
+import { ell, heart, ink } from '../js/art/draw.js';
+const n = Number(new URLSearchParams(location.search).get('size') || 512);
+const c = document.getElementById('c'), x = c.getContext('2d');
+c.width = c.height = n; x.scale(n / 512, n / 512);
+const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#8fd8cc'); g.addColorStop(1, '#d3f2e6');
+x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+ell(x, 256, 470, 330, 130); x.fillStyle = '#ffb3bf'; x.fill();
+x.save(); x.translate(222, 432); x.scale(1.5, 1.5);
+drawPet(x, { species: 'puppy', coat: SPECIES.puppy.coats[0] }, { ...portrait(0.5, 'cuddle'), headRot: 0, happy: 0 }, { collar: '#ef5d7a' });
+x.restore();
+heart(x, 414, 108, 34); ink(x, '#ff7d96', '#fff', 7);
+</script>

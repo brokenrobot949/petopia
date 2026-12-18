@@ -1,0 +1,405 @@
+// Draws a pet from layered parts. The same body is shared by every species; ears, tail and face differ.
+// Origin is the ground right under the pet, facing right, about 250 units tall.
+// `p` is a pose (see js/world/poses.js); `fx` holds extras: dirt 0-1, foam [{x,y,r}], blanket color, collar.
+import { TAU, shade, ell, ink, lerp } from './draw.js';
+
+const LW = 4.5;
+
+function legPath(ctx, hx, hy, fx, fy) {
+  ctx.beginPath();
+  ctx.moveTo(hx, hy);
+  ctx.quadraticCurveTo(hx + (fx - hx) * 0.25, hy + (fy - hy) * 0.7, fx, fy);
+}
+
+function leg(ctx, hip, fx, fy, r, pass, fur, soft, line) {
+  ctx.lineCap = 'round';
+  if (pass !== 'fill') {
+    legPath(ctx, hip[0], hip[1], fx, fy - 12);
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 30 + LW * 2;
+    ctx.stroke();
+    ell(ctx, fx + 5, fy - 10, 21 + LW, 12 + LW);
+    ctx.fillStyle = line;
+    ctx.fill();
+    if (r > 16) { ell(ctx, hip[0], hip[1], r + LW, r * 0.92 + LW); ctx.fill(); }
+  }
+  if (pass !== 'line') {
+    legPath(ctx, hip[0], hip[1], fx, fy - 12);
+    ctx.strokeStyle = fur;
+    ctx.lineWidth = 30;
+    ctx.stroke();
+    if (r > 16) { ell(ctx, hip[0], hip[1], r, r * 0.92); ctx.fillStyle = fur; ctx.fill(); }
+    ell(ctx, fx + 5, fy - 10, 21, 12);
+    ctx.fillStyle = soft;
+    ctx.fill();
+  }
+}
+
+function tail(ctx, species, base, angle, c) {
+  ctx.save();
+  ctx.translate(base[0], base[1]);
+  ctx.rotate(angle);
+  if (species === 'bunny') {
+    ell(ctx, -8, 2, 23, 21);
+    ink(ctx, c.soft, c.line, LW);
+  } else {
+    const w = species === 'kitten' ? 17 : 21;
+    const path = () => {
+      ctx.beginPath();
+      ctx.moveTo(10, 6);
+      if (species === 'kitten') ctx.bezierCurveTo(-52, 14, -62, -34, -44, -62);
+      else ctx.quadraticCurveTo(-28, 2, -36, -38);
+    };
+    path();
+    ctx.strokeStyle = c.line;
+    ctx.lineWidth = w + LW * 2;
+    ctx.stroke();
+    if (species === 'kitten') { ctx.lineTo(-30, -84); ctx.stroke(); }
+    path();
+    ctx.strokeStyle = c.fur;
+    ctx.lineWidth = w;
+    ctx.stroke();
+    ctx.beginPath();
+    if (species === 'kitten') { ctx.moveTo(-46, -58); ctx.lineTo(-30, -84); } else { ctx.moveTo(-34, -30); ctx.lineTo(-36, -38); }
+    ctx.strokeStyle = species === 'kitten' ? c.dark : c.soft;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function earsBehind(ctx, species, c, e) {
+  if (species === 'kitten') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 47, -42);
+      ctx.scale(side, 1);
+      ctx.rotate(0.16 + e * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(-32, 14);
+      ctx.quadraticCurveTo(-10, -50, 12, -54);
+      ctx.quadraticCurveTo(34, -34, 34, 22);
+      ctx.closePath();
+      ink(ctx, c.fur, c.line, LW);
+      ctx.beginPath();
+      ctx.moveTo(-14, 8);
+      ctx.quadraticCurveTo(0, -32, 12, -36);
+      ctx.quadraticCurveTo(22, -20, 23, 12);
+      ctx.closePath();
+      ink(ctx, c.inner);
+      ctx.restore();
+    }
+  } else if (species === 'bunny') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 28, -50);
+      ctx.scale(side, 1);
+      ctx.rotate(0.14 + e * 0.9 + (side > 0 ? e * 0.5 : 0));
+      ell(ctx, 0, -48, 21, 62);
+      ink(ctx, c.fur, c.line, LW);
+      ell(ctx, 1, -46, 10.5, 46);
+      ink(ctx, c.inner);
+      ctx.restore();
+    }
+  }
+}
+
+function earsFront(ctx, species, c, e) {
+  if (species !== 'puppy') return;
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(side * 58, -44);
+    ctx.scale(side, 1);
+    ctx.rotate(-0.1 - e);
+    ctx.beginPath();
+    ctx.moveTo(-14, -10);
+    ctx.bezierCurveTo(20, -26, 44, 6, 40, 50);
+    ctx.bezierCurveTo(38, 82, 8, 84, 2, 54);
+    ctx.bezierCurveTo(-2, 30, -8, 14, -14, -10);
+    ctx.closePath();
+    ink(ctx, c.dark, c.line, LW);
+    ctx.restore();
+  }
+}
+
+function face(ctx, species, c, p) {
+  const fx = 9 * p.turn;
+  const lx = p.lookX * 4;
+  const ly = p.lookY * 4;
+
+  // Cheeks and muzzle
+  ctx.fillStyle = 'rgba(255,120,130,0.34)';
+  ell(ctx, fx - 54, 27, 14, 9); ctx.fill();
+  ell(ctx, fx + 54, 27, 14, 9); ctx.fill();
+  ctx.fillStyle = c.soft;
+  if (species === 'puppy') { ell(ctx, fx, 32, 36, 25); ctx.fill(); } else {
+    ell(ctx, fx - 13, 31, 20, 16); ctx.fill();
+    ell(ctx, fx + 13, 31, 20, 16); ctx.fill();
+  }
+
+  // Mouth (behind the nose)
+  const my = species === 'puppy' ? 35 : 28;
+  ctx.strokeStyle = c.line;
+  ctx.lineWidth = 3.6;
+  ctx.lineCap = 'round';
+  if (p.open > 0.12) {
+    const o = p.open;
+    ell(ctx, fx, my + 5 + o * 9, 12 + o * 5, 4 + o * 14);
+    ink(ctx, '#8c3a4b', c.line, 2);
+    ctx.save();
+    ell(ctx, fx, my + 5 + o * 9, 12 + o * 5, 4 + o * 14);
+    ctx.clip();
+    ell(ctx, fx, my + 12 + o * 18, 11 + o * 3, 4 + o * 8);
+    ctx.fillStyle = '#ff8c9b';
+    ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(fx - 14, my + 1);
+    ctx.quadraticCurveTo(fx - 8, my + 10, fx, my + 2);
+    ctx.quadraticCurveTo(fx + 8, my + 10, fx + 14, my + 1);
+    ctx.stroke();
+    if (p.tongue > 0.3) {
+      ctx.beginPath();
+      ctx.moveTo(fx - 1, my + 6);
+      ctx.bezierCurveTo(fx - 2, my + 24 * p.tongue, fx + 16, my + 24 * p.tongue, fx + 13, my + 5);
+      ctx.closePath();
+      ink(ctx, '#ff8c9b', c.line, 1.6);
+    }
+  }
+  if (species === 'bunny' && p.open < 0.5) {
+    ctx.beginPath();
+    ctx.rect(fx - 6, my + 5, 12, 10);
+    ink(ctx, '#ffffff', c.line, 1.5);
+    ctx.beginPath();
+    ctx.moveTo(fx, my + 5);
+    ctx.lineTo(fx, my + 14);
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+
+  // Nose
+  if (species === 'puppy') {
+    ell(ctx, fx, 19, 14, 10.5); ink(ctx, c.nose);
+    ell(ctx, fx - 4, 15.5, 5, 2.8); ink(ctx, 'rgba(255,255,255,0.5)');
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(fx - 8, 16);
+    ctx.quadraticCurveTo(fx, 12, fx + 8, 16);
+    ctx.quadraticCurveTo(fx + 4, 24, fx, 25);
+    ctx.quadraticCurveTo(fx - 4, 24, fx - 8, 16);
+    ink(ctx, c.nose);
+  }
+  if (species === 'kitten') {
+    ctx.strokeStyle = shade(c.line, 0.15);
+    ctx.lineWidth = 2.2;
+    ctx.globalAlpha = 0.65;
+    for (const s of [-1, 1]) {
+      for (const k of [-1, 0.4]) {
+        ctx.beginPath();
+        ctx.moveTo(fx + s * 36, 27 + k * 5);
+        ctx.quadraticCurveTo(fx + s * 60, 24 + k * 9, fx + s * 84, 28 + k * 13);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Eyes
+  for (const s of [-1, 1]) {
+    const ex = fx + s * 34;
+    const ey = 2;
+    if (p.sleep > 0.5 || p.happy > 0.5) {
+      const up = p.sleep > 0.5 ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(ex - 13, ey + (up > 0 ? 0 : 5));
+      ctx.quadraticCurveTo(ex, ey + up * 14, ex + 13, ey + (up > 0 ? 0 : 5));
+      ctx.strokeStyle = '#3a2a35';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      continue;
+    }
+    const open = Math.max(0.08, 1 - p.blink);
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.scale(1, open);
+    ell(ctx, 0, 0, 14, 18); ink(ctx, '#33242f');
+    ell(ctx, lx, 8 + ly * 0.4, 9, 7); ink(ctx, 'rgba(150,100,120,0.45)');
+    ell(ctx, -4.5 + lx, -6 + ly, 5.8, 6.6); ink(ctx, '#ffffff');
+    ell(ctx, 5 + lx, 5 + ly, 2.8, 3); ink(ctx, '#ffffff');
+    ctx.restore();
+  }
+}
+
+function headMarks(ctx, species, c, p) {
+  const fx = 9 * p.turn;
+  ctx.fillStyle = c.dark;
+  if (species === 'puppy') {
+    ctx.globalAlpha = 0.75;
+    ell(ctx, fx + 38, -2, 29, 33, 0.2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = c.soft;
+    ctx.beginPath();
+    ctx.moveTo(fx - 12, -80);
+    ctx.quadraticCurveTo(fx + 2, -10, fx - 10, 24);
+    ctx.lineTo(fx + 12, 24);
+    ctx.quadraticCurveTo(fx + 4, -20, fx + 14, -80);
+    ctx.fill();
+  } else if (species === 'kitten') {
+    for (const [x, h] of [[-19, 22], [0, 32], [19, 22]]) {
+      ctx.beginPath();
+      ctx.moveTo(fx + x - 6, -78);
+      ctx.lineTo(fx + x + 6, -78);
+      ctx.quadraticCurveTo(fx + x * 0.8 + 4, -68 + h, fx + x * 0.7, -62 + h);
+      ctx.quadraticCurveTo(fx + x * 0.8 - 5, -68 + h, fx + x - 6, -78);
+      ctx.fill();
+    }
+    for (const s of [-1, 1]) {
+      ell(ctx, s * 80, 2, 16, 5, s * 0.25); ctx.fill();
+      ell(ctx, s * 78, 18, 14, 4.5, s * -0.1); ctx.fill();
+    }
+  } else {
+    ctx.globalAlpha = 0.6;
+    ell(ctx, fx - 4, -62, 34, 16); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+const SMUDGES = [[-30, -22, 17, 10], [12, 8, 20, 12], [-44, 16, 12, 9], [34, -20, 12, 8]];
+
+export function drawPet(ctx, look, p, fx = {}) {
+  const { species, coat: c } = look;
+  const line = c.line;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.scale(p.sx, p.sy);
+  if (p.spin) {
+    ctx.translate(0, -95);
+    ctx.rotate(p.spin);
+    ctx.translate(0, 95);
+  }
+  const cs = Math.cos(p.bodyRot);
+  const sn = Math.sin(p.bodyRot);
+  const at = (x, y) => [p.bodyX + x * cs - y * sn, p.bodyY + x * sn + y * cs];
+  const hind = at(-36, 14);
+  const front = at(40, 16);
+  const farFur = shade(c.fur, -0.14);
+  const farSoft = shade(c.soft, -0.12);
+
+  leg(ctx, [front[0] + 12, front[1] - 4], p.ffx, p.ffy, 0, 'both', farFur, farSoft, line);
+  leg(ctx, [hind[0] + 14, hind[1] - 4], p.hfx, p.hfy, 0, 'both', farFur, farSoft, line);
+  tail(ctx, species, at(-62, -12), p.bodyRot * 0.6 + p.tail, c);
+
+  const haunch = lerp(14, 37, p.haunch);
+  const body = () => ell(ctx, p.bodyX, p.bodyY, 72, p.bodyRy, p.bodyRot);
+  body();
+  ink(ctx, null, line, LW);
+  leg(ctx, front, p.fnx, p.fny, 0, 'line', c.fur, c.soft, line);
+  leg(ctx, hind, p.hnx, p.hny, haunch, 'line', c.fur, c.soft, line);
+  body();
+  ink(ctx, c.fur);
+
+  // Belly, markings and smudges stay inside the body shape.
+  ctx.save();
+  body();
+  ctx.clip();
+  ctx.translate(p.bodyX, p.bodyY);
+  ctx.rotate(p.bodyRot);
+  ell(ctx, 16, 40, 64, 26);
+  ink(ctx, c.soft);
+  if (species === 'kitten') {
+    ctx.fillStyle = c.dark;
+    for (const x of [-40, -16, 8]) { ell(ctx, x, -44, 6.5, 24, 0.12); ctx.fill(); }
+  } else if (species === 'puppy') {
+    ell(ctx, -38, -32, 34, 24, -0.2);
+    ink(ctx, c.dark);
+  }
+  if (fx.dirt > 0.02) {
+    ctx.globalAlpha = Math.min(0.75, fx.dirt);
+    ctx.fillStyle = '#8a6545';
+    for (const [x, y, a, b] of SMUDGES) { ell(ctx, x, y, a, b, 0.3); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+
+  if (p.haunch > 0.3) {
+    ell(ctx, hind[0], hind[1], haunch, haunch * 0.92);
+    ctx.strokeStyle = shade(c.fur, -0.2);
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+  }
+  leg(ctx, hind, p.hnx, p.hny, haunch, 'fill', c.fur, c.soft, line);
+  leg(ctx, front, p.fnx, p.fny, 0, 'fill', c.fur, c.soft, line);
+
+  if (fx.blanket) drawBlanket(ctx, p, fx.blanket);
+
+  ctx.translate(p.headX, p.headY);
+  ctx.rotate(p.headRot);
+
+  // Collar and tag peek out under the chin.
+  if (fx.collar && !fx.blanket) {
+    ctx.beginPath();
+    ctx.ellipse(-8, 50, 42, 22, 0, 0.1, Math.PI - 0.1);
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 19;
+    ctx.stroke();
+    ctx.strokeStyle = fx.collar;
+    ctx.lineWidth = 12;
+    ctx.stroke();
+    ell(ctx, -4, 82, 9.5);
+    ink(ctx, '#ffd65c', '#a8741f', 2.5);
+  }
+
+  earsBehind(ctx, species, c, p.ear);
+  ell(ctx, 0, 0, 80, 68);
+  ink(ctx, c.fur, line, LW);
+  ctx.save();
+  ell(ctx, 0, 0, 80, 68);
+  ctx.clip();
+  headMarks(ctx, species, c, p);
+  if (fx.dirt > 0.02) {
+    ctx.globalAlpha = Math.min(0.75, fx.dirt);
+    ctx.fillStyle = '#8a6545';
+    ell(ctx, -46, -34, 17, 10, 0.4); ctx.fill();
+    ell(ctx, 58, 36, 14, 9, -0.3); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  face(ctx, species, c, p);
+  earsFront(ctx, species, c, p.ear);
+  ctx.restore();
+
+  if (fx.foam) {
+    for (const f of fx.foam) {
+      ell(ctx, f.x, f.y, f.r);
+      ctx.fillStyle = 'rgba(255,255,255,0.93)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(140,190,225,0.75)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r * 0.62, Math.PI * 1.05, Math.PI * 1.5);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawBlanket(ctx, p, color) {
+  const { bodyX: x, bodyY: y } = p;
+  ctx.beginPath();
+  ctx.moveTo(x - 92, 2);
+  ctx.bezierCurveTo(x - 104, y - 40, x - 60, y - 66, x, y - 60);
+  ctx.bezierCurveTo(x + 42, y - 56, x + 60, y - 20, x + 62, 4);
+  ctx.quadraticCurveTo(x - 10, 14, x - 92, 2);
+  ctx.closePath();
+  ink(ctx, color, shade(color, -0.45), LW);
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  for (const [dx, dy] of [[-58, 18], [-22, -22], [-12, 30], [22, -4], [-62, -18], [36, 34]]) {
+    ctx.beginPath();
+    ctx.arc(x + dx, y + dy, 6.5, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}

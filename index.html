@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>PETopia</title>
+  <meta name="description" content="Raise, cuddle and play with your own pets in a cozy home.">
+  <meta name="theme-color" content="#b4ddd6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PETopia">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <link rel="stylesheet" href="css/main.css">
+  <script src="version.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <canvas id="stage" aria-label="Your pets in their room"></canvas>
+
+  <button id="coins" type="button" aria-label="Coins"></button>
+  <div id="corner"></div>
+  <div id="gearspot"></div>
+  <div id="tray" hidden></div>
+
+  <div id="start">
+    <h1>PET<span>opia</span></h1>
+    <button id="startbtn" type="button" aria-label="Play">
+      <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M14 9 L50 30 L14 51 Z" fill="#fff" stroke="#fff" stroke-width="9" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+
+  <div id="sheet" hidden></div>
+  <div id="caption" role="status" aria-live="polite"></div>
+  <noscript>PETopia needs JavaScript turned on.</noscript>
+</body>
+</html>

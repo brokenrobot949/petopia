@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>PETopia drawing lab (dev only)</title>
+<style>body{margin:0;background:#cfe6df;font:14px sans-serif}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { SPECIES, COLLARS } from '../data/pets.js';
+import { drawPet } from '../js/art/pet.js';
+import { poseTarget } from '../js/world/poses.js';
+const c = document.getElementById('c'), x = c.getContext('2d');
+const acts = ['stand','walk','sit','beg','lie','sleep','eat','joy','peek','air'];
+c.width = 1500; c.height = 1000;
+let row = 0;
+for (const [species, s] of Object.entries(SPECIES)) {
+  acts.forEach((act, i) => {
+    x.save(); x.translate(140 + (i % 5) * 300, 270 + row * 320 + 0); x.scale(0.5, 0.5);
+    x.translate((i >= 5 ? 1 : 0) * 0, 0);
+    if (i >= 5) x.translate(0, 320);
+    drawPet(x, { species, coat: s.coats[i % 3] }, poseTarget(act, 0.5, { phase: 0.8 }), { collar: COLLARS[i % 6], blanket: act === 'sleep' ? '#8fb8ff' : null, dirt: act === 'stand' ? 1 : 0 });
+    x.fillStyle = '#333'; x.font = '26px sans-serif'; x.fillText(act, -30, 34);
+    x.restore();
+  });
+  row++;
+}
+</script>
