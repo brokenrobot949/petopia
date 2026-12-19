@@ -2,15 +2,25 @@
 // World units: the room is 900 tall, x = 0 is the middle, the wall meets the floor at y = 500.
 import { TAU, rand, clamp, lerp, ell, ink, heart, star } from '../art/draw.js';
 import { THINGS, PIANO_KEYS, drawRoomBase, drawBird, drawButterfly, drawBall, drawSoap, drawSponge, drawFood, paw } from '../art/things.js';
+import { drawGardenBase, drawSky, drawStars } from '../art/garden.js';
 import { drawIcon } from '../art/icons.js';
 import { care } from '../core/rules.js';
+import { ITEMS } from '../../data/items.js';
 import { Actor } from './actor.js';
 import { USE, nextIdle, hello } from './behaviors.js';
 import * as act from './activities.js';
+import { tapPlot, shakeTree, updateGarden, plotNeeds } from './garden.js';
+import { trace, drawLesson } from './tricks.js';
 import * as sound from '../audio/sound.js';
 
-const ALWAYS = ['window', 'rug', 'lamp', 'plant', 'water'];
-const TOYS = new Set(['box', 'piano', 'trampoline', 'tower', 'fish']);
+const ALWAYS = {
+  room: ['window', 'rug', 'lamp', 'plant', 'water'],
+  garden: ['home', 'tree', 'plot0', 'plot1', 'plot2'],
+};
+const TOYS = new Set(['box', 'piano', 'trampoline', 'tower', 'fish', 'pool', 'tunnel', 'slide', 'swing']);
+const SOLO = new Set(['bed', 'water', 'box', 'piano', 'trampoline', 'tower', 'pool', 'tunnel', 'slide', 'swing']); // room for one pet at a time
+const CONFETTI = ['#ff7d96', '#ffd65c', '#6cc4ee', '#8ddb86', '#b79bff'];
+const tabOf = (id) => ITEMS.find((i) => i.id === id).tab;
 const FLY_COLORS = ['#ffb04d', '#ff8fb8', '#8fb8ff', '#b79bff'];
 const bounce = (u) => (u > 1 ? 0 : Math.abs(Math.cos(u * Math.PI * 2.5)) * Math.pow(1 - u, 1.6));
 
@@ -44,11 +54,34 @@ export class World {
     this.birdIn = 9;
     this.bird = { x: 0, y: 0, t: 0, here: 0 };
     this.sayFn = () => {};
+    this.moving = null;    // on the way to the garden or back
+    this.posing = null;    // having a photo taken
+    this.lesson = null;    // learning a trick
+    this.show = null;      // tricks done in a row
     this.resize();
     this.refresh();
   }
 
+  get place() { return this.game.state.place; }
+  // How far back pets wander. In the garden they keep clear of the planters, so those can be tapped.
+  get front() { return this.place === 'garden' ? 695 : 615; }
+
+  // Start again with another child's pets.
+  reset() {
+    for (const a of this.actors) a.run(null);
+    Object.assign(this, {
+      mode: 'idle', night: 0, nightNow: 0, actors: [], selected: null, things: {}, particles: [], soap: [], soapParty: null,
+      floorFood: [], heldFood: null, ball: null, fly: null, bath: null, moving: null, posing: null, lesson: null, show: null,
+    });
+    this.refresh();
+    this.resize();
+  }
+
   get ui() { return this.game.ui; }
+
+  // Ready for something new to start: not in the bath, asleep, in the doorway or posing for a photo.
+  get calm() { return this.mode === 'free' && !this.moving && !this.posing; }
+
   say(text, opts) { this.sayFn(text, opts); }
 
   // ---------- setup ----------
@@ -65,31 +98,42 @@ export class World {
     const vh = vw / aspect;
     this.k = clamp(vw / 1200, 1, 1.22);
     this.reach = Math.min(vw / 2 - 95, 640 * this.k);
-    this.view = { x0: -vw / 2, y0: -(vh - 900) * 0.6, w: vw, h: vh, k: this.k };
+    this.view = { x0: -vw / 2, y0: -(vh - 900) * 0.6, w: vw, h: vh, k: this.k, door: this.game.state.owned.includes('garden') };
     const b = this.base.getContext('2d');
     const s = this.base.width / vw;
     b.setTransform(s, 0, 0, s, -this.view.x0 * s, -this.view.y0 * s);
-    drawRoomBase(b, this.view);
+    const garden = this.place === 'garden';
+    (garden ? drawGardenBase : drawRoomBase)(b, this.view);
     for (const id in this.things) this.things[id].x = THINGS[id].x * this.k;
     const win = THINGS.window;
-    this.bird.x = win.x * this.k + 62;
-    this.bird.y = win.y + 2;
+    this.bird.x = garden ? -176 * this.k : win.x * this.k + 62;
+    this.bird.y = garden ? 412 : win.y + 2;
   }
 
   makeThing(id) {
     const d = THINGS[id];
-    return { id, x: d.x * this.k, y: d.y, wig: 0, dip: 0, drop: 0, on: true, keys: new Array(PIANO_KEYS).fill(0) };
+    const th = { id, x: d.x * this.k, y: d.y, wig: 0, dip: 0, drop: 0, open: 0, on: true, keys: new Array(PIANO_KEYS).fill(0) };
+    if (id === 'tree') th.fruit = [1, 1, 1, 0.7, 1];
+    if (id.startsWith('plot')) {
+      th.i = Number(id[4]);
+      th.plot = this.game.state.plots[th.i];
+      th.size = [0.2, 0.55, 1][th.plot.stage];
+      th.can = 0;
+    }
+    return th;
   }
 
   // Match the room to the saved game: furniture owned and pets adopted.
   refresh() {
     const { state } = this.game;
-    for (const id of [...ALWAYS, ...state.owned]) {
+    const here = state.owned.filter((id) => id !== 'garden' && (id === 'ball' || tabOf(id) === this.place));
+    if (this.place === 'room' && state.owned.includes('garden')) here.push('door');
+    for (const id of [...ALWAYS[this.place], ...here]) {
       if (id === 'ball') this.ball ||= { x: 110, y: 720, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, held: false, carrier: null };
       else this.things[id] ||= this.makeThing(id);
     }
     const pets = state.pets.length ? state.pets : this.demo();
-    this.actors = pets.map((p, i) => this.actors.find((a) => a.pet === p) || new Actor(this, p, [-60, 180, -240][i] ?? 0, 690 + i * 14));
+    this.actors = pets.map((p, i) => this.actors.find((a) => a.pet === p) || new Actor(this, p, [-60, 180, -240, 330, -380][i] ?? 0, 690 + (i % 4) * 14));
     if (!this.actors.includes(this.selected)) this.selected = this.actors[0];
   }
 
@@ -100,17 +144,25 @@ export class World {
   }
 
   has(id) { return id === 'ball' ? !!this.ball : !!this.things[id]; }
-  inUse(id, except) { return this.actors.some((a) => a !== except && a.using === id); }
+  // Taken by a pet that is on it, or on its way to it.
+  inUse(id, except) { return this.actors.some((a) => a !== except && (a.using === id || (a.going === id && SOLO.has(id)))); }
   actorOf(pet) { return this.actors.find((a) => a.pet === pet); }
 
   addThing(id) {
+    if (id === 'garden') { // a door appears in the wall, and everyone runs to look
+      this.refresh();
+      this.resize();
+      this.goTo('garden');
+      return;
+    }
+    if (id !== 'ball' && tabOf(id) !== this.place) this.setPlace(tabOf(id));
     this.refresh();
     if (id === 'ball') Object.assign(this.ball, { x: 0, y: 715, z: 520, vz: 0, vx: 90 });
     else this.things[id].drop = 1;
     const a = this.helper();
     this.selected = a;
     // Watch it arrive, then rush over to try it.
-    a.run(this.tryNew(a, id), 'told');
+    a.run(this.tryNew(a, id), 'told', id);
   }
 
   *tryNew(a, id) {
@@ -132,6 +184,61 @@ export class World {
     a.run(hello(a), true);
     this.burst('heart', a, 10);
     this.burst('star', a, 8);
+  }
+
+  // ---------- in and out ----------
+
+  // Everyone runs to the door, the picture closes like an eye, and opens again on the other side.
+  goTo(place) {
+    if (!this.calm || place === this.place) return;
+    this.dropFood(true);
+    const out = this.things[this.place === 'room' ? 'door' : 'home'];
+    this.moving = { to: place, t: 0, done: false, x: out.x, y: out.y - 110 };
+    out.opening = true;
+    this.actors.forEach((a, i) => a.run(act.leave(a, out, i), true));
+    this.ui.showTray('none');
+    sound.play('click');
+    this.say(place === 'garden' ? 'Let’s go outside!' : 'Let’s go inside!');
+  }
+
+  setPlace(place) {
+    for (const a of this.actors) a.run(null);
+    if (this.ball) Object.assign(this.ball, { carrier: null, held: false, x: 150, y: 728, z: 0, vx: 0, vy: 0, vz: 0 });
+    this.game.state.place = place;
+    Object.assign(this, { things: {}, floorFood: [], fly: null, flyIn: 5, soap: [], soapParty: null, particles: this.particles.filter((p) => p.type === 'coin') });
+    this.refresh();
+    this.resize();
+    const from = this.things[place === 'room' ? 'door' : 'home'];
+    this.actors.forEach((a, i) => {
+      Object.assign(a, { x: from.x + i * 12, y: 612 + i * 5, z: 0, floorZ: 0, hopZ: 0, den: null, exit: null });
+      a.run(act.arrive(a, this, i), 'told');
+    });
+    this.game.changed();
+  }
+
+  updateMoving(dt) {
+    const m = this.moving;
+    m.t += dt;
+    if (m.t > 1.35 && !m.done) {
+      m.done = true;
+      this.setPlace(m.to);
+      const th = this.things[m.to === 'room' ? 'door' : 'home'];
+      Object.assign(m, { x: th.x, y: th.y - 110 });
+    }
+    if (m.t > 2) { this.moving = null; this.ui.showTray('main'); }
+  }
+
+  drawMoving(ctx) {
+    const { t, x, y } = this.moving;
+    const open = t < 1.35 ? clamp((1.3 - t) / 0.5, 0, 1) : clamp((t - 1.4) / 0.6, 0, 1);
+    if (open >= 1) return;
+    const v = this.view;
+    ctx.beginPath();
+    ctx.rect(v.x0 - 20, v.y0 - 20, v.w + 40, v.h + 40);
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, Math.hypot(v.w, v.h) * open * open, 0, TAU, true);
+    ctx.fillStyle = '#fff3e0';
+    ctx.fill('evenodd');
   }
 
   // ---------- choosing a pet to act ----------
@@ -249,10 +356,10 @@ export class World {
 
   // ---------- activities ----------
 
-  startBath(a = this.helper('bath')) { this.selected = a; act.startBath(this, a); this.ui.showTray('none'); }
+  startBath(a = this.helper('bath')) { if (!this.calm) return; this.selected = a; act.startBath(this, a); this.ui.showTray('none'); }
   endBath() { this.bath = null; this.mode = 'free'; this.ui.showTray('main'); }
-  startBubbles(a = this.helper('play')) { this.selected = a; act.startBubbles(this, a); }
-  startSleep(a = this.helper('sleep')) { act.startSleep(this, a); this.ui.showTray('sleep'); }
+  startBubbles(a = this.helper('play')) { if (!this.calm) return; this.selected = a; act.startBubbles(this, a); }
+  startSleep(a = this.helper('sleep')) { if (!this.calm) return; act.startSleep(this, a); this.ui.showTray('sleep'); }
   wakeUp() { act.wakeUp(this); this.ui.showTray('main'); }
   allAsleep() { return this.mode === 'sleep' && this.actors.every((a) => a.act === 'sleep'); }
 
@@ -265,11 +372,21 @@ export class World {
     if (id === 'lights') { th.set = (th.set || 0) + 1; sound.play('sparkle'); return; }
     if (id === 'fish') sound.play('bubble');
     if (id === 'box') sound.play('rustle');
-    if (this.inUse(id, null)) return;
-    const a = this.helper(null, x);
+    if (id === 'door') { this.goTo('garden'); return; }
+    if (id === 'home') { this.goTo('room'); return; }
+    if (id === 'tree') { shakeTree(this, th); return; }
+    if (th.plot) { tapPlot(this, th.i); return; }
+    if (th.push > 0) { th.push = Math.min(0.85, th.push + 0.16); sound.play('whee'); return; } // push the swing higher
+    this.sendTo(id, x);
+  }
+
+  // Send a pet to something, unless one is on it already. A pet that was heading there anyway gets to go.
+  sendTo(id, x) {
+    if (this.actors.some((a) => a.using === id)) return;
+    const a = (SOLO.has(id) && this.actors.find((o) => o.going === id)) || this.helper(null, x);
     if (!this.free(a)) return;
     this.selected = a;
-    a.run(this.told(a, id), 'told');
+    a.run(this.told(a, id), 'told', id);
   }
 
   *told(a, id) {
@@ -288,12 +405,35 @@ export class World {
   bubbleSpot(a) {
     const h = a.head();
     const v = this.view;
-    return { x: clamp(h.x + 78 * a.dir, v.x0 + 90, v.x0 + v.w - 90), y: Math.max(h.y - 150 * a.s - (a.pet.species === 'bunny' ? 34 : 0), v.y0 + 200) };
+    const tall = (a.pet.species === 'bunny' ? 34 : 0) + (['party', 'wizard'].includes(a.pet.wear?.head) ? 40 : 0);
+    return { x: clamp(h.x + 78 * a.dir + a.nudge.x, v.x0 + 90, v.x0 + v.w - 90), y: Math.max(h.y - 150 * a.s - tall + a.nudge.y, v.y0 + 200) };
+  }
+
+  // Wish bubbles drift apart, so each one can be seen and tapped.
+  spreadBubbles(dt) {
+    const shown = this.actors.filter((a) => this.showsBubble(a));
+    const ease = Math.exp(-dt * 1.2);
+    for (const a of this.actors) { a.nudge.x *= ease; a.nudge.y *= ease; }
+    for (let i = 0; i < shown.length; i++) {
+      for (let j = i + 1; j < shown.length; j++) {
+        const p = this.bubbleSpot(shown[i]);
+        const q = this.bubbleSpot(shown[j]);
+        const dx = q.x - p.x || 1;
+        const dy = q.y - p.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 165) continue;
+        const push = ((165 - d) / d) * Math.min(0.5, dt * 5);
+        shown[i].nudge.x -= dx * push;
+        shown[i].nudge.y -= dy * push * 0.5;
+        shown[j].nudge.x += dx * push;
+        shown[j].nudge.y += dy * push * 0.5;
+      }
+    }
   }
 
   showsBubble(a) {
     if (this.mode === 'sleep') return a.wantsTuck ? 'blanket' : null;
-    return this.mode === 'free' && a.pet.wish && a.busy !== true && !this.soapParty ? a.pet.wish : null;
+    return this.mode === 'free' && a.pet.wish && a.busy !== true && !this.soapParty && !this.posing && !this.moving ? a.pet.wish : null;
   }
 
   // Returns a gesture { move, up } for the rest of the touch.
@@ -314,7 +454,9 @@ export class World {
       if (a && !act.tuck(this, a) && a.act === 'sleep') { this.zzz(a); sound.play('purr'); }
       return null;
     }
-    if (this.mode !== 'free') return null;
+    if (this.mode !== 'free' || this.moving) return null;
+    if (this.posing) { this.posing.now = true; return null; }
+    if (this.lesson) return trace(this, x, y);
 
     const soap = this.soap.find((s) => Math.hypot(s.x - x, s.y - y) < s.r + 24);
     if (soap) { this.popSoap(soap); return this.popDrag(); }
@@ -361,10 +503,7 @@ export class World {
     const at = (px) => clamp(Math.floor((px - p.x + 148) / 37), 0, PIANO_KEYS - 1);
     let last = at(x);
     this.pianoKey(last);
-    if (!this.inUse('piano', null)) {
-      const a = this.helper(null, x);
-      if (this.free(a) && a.pet) { this.selected = a; a.run(this.told(a, 'piano'), 'told'); }
-    }
+    this.sendTo('piano', x);
     return { move: (nx) => { const k = at(nx); if (k !== last) { last = k; this.pianoKey(k); } }, up() {} };
   }
 
@@ -394,6 +533,7 @@ export class World {
         if (far >= 25) return;
         sound.play(a.voice);
         this.burst('heart', a, 1);
+        this.ui.picked(a);
         if (!a.using && this.free(a)) a.run(hello(a), 'told');
       },
     };
@@ -440,7 +580,12 @@ export class World {
     this.updateParticles(dt);
     if (this.mode === 'game') { this.treats.update(dt); return; }
 
+    if (this.moving) this.updateMoving(dt);
+    if (this.posing) this.updatePhoto(dt);
+    if (this.lesson && this.lesson.a.script !== this.lesson.script) this.lesson = null;
+    if (this.place === 'garden') updateGarden(this, dt);
     for (const th of Object.values(this.things)) {
+      th.open = clamp(th.open + (th.opening ? 2.5 : -2) * dt, 0, 1);
       th.wig = Math.max(0, th.wig - dt * 1.3);
       th.dip = Math.max(0, th.dip - dt * 5);
       for (let i = 0; i < PIANO_KEYS; i++) th.keys[i] = Math.max(0, th.keys[i] - dt);
@@ -469,6 +614,7 @@ export class World {
     }
     this.updateVisitors(dt);
     this.updateSoap(dt);
+    this.spreadBubbles(dt);
 
     // Camera moves in close for bath time.
     const close = this.mode === 'bath' && this.bath.phase !== 'in';
@@ -507,6 +653,9 @@ export class World {
     if (Math.abs(b.vx) < 5) b.vx = 0;
   }
 
+  // Where butterflies come from and go home to.
+  get nest() { return { x: this.things[this.place === 'garden' ? 'tree' : 'window'].x, y: 250 }; }
+
   updateVisitors(dt) {
     const bird = this.bird;
     const was = bird.here > 0;
@@ -516,7 +665,7 @@ export class World {
     if ((this.birdIn -= dt) < 0) { this.birdIn = rand(28, 50); bird.here = 8; }
     const f = this.fly;
     if (!f) {
-      if ((this.flyIn -= dt) < 0) { this.flyIn = rand(30, 55); this.releaseButterfly(this.things.window.x, 300); }
+      if ((this.flyIn -= dt) < 0) { this.flyIn = rand(30, 55); this.releaseButterfly(this.nest.x, this.nest.y + 50); }
       return;
     }
     f.t += dt;
@@ -526,7 +675,7 @@ export class World {
       f.ty = f.scare > 0 ? rand(230, 330) : rand(330, 560);
       f.scare = 0;
     }
-    if (f.life < 0) { f.tx = this.things.window.x; f.ty = 250; }
+    if (f.life < 0) { f.tx = this.nest.x; f.ty = this.nest.y; }
     const d = Math.hypot(f.tx - f.x, f.ty - f.y) || 1;
     f.x += ((f.tx - f.x) / d) * 105 * dt;
     f.y += ((f.ty - f.y) / d) * 85 * dt + Math.sin(f.t * 5) * 0.9;
@@ -618,7 +767,9 @@ export class World {
       ctx.restore();
     };
     const things = Object.values(this.things);
-    paint(this.things.window, 'back');
+    const garden = this.place === 'garden';
+    if (garden) drawSky(ctx, v, t, night);
+    for (const id of ['window', 'door']) if (this.things[id]) paint(this.things[id], 'back');
     if (this.bird.t > 0.03) drawBird(ctx, this.bird.x + (1 - this.bird.t) * 90, this.bird.y - (1 - this.bird.t) * 170, t, this.bird.here > 0 ? 1 : 0);
     for (const th of things) if (THINGS[th.id].flat) paint(th, 'back');
 
@@ -628,6 +779,8 @@ export class World {
       if (d.flat || d.wall) continue;
       items.push([th.y, () => paint(th, 'back')]);
       if (d.front) items.push([th.y + 0.5, () => paint(th, 'front')]);
+      const need = this.mode === 'free' && !this.posing && plotNeeds(th);
+      if (need) items.push([th.y + 0.6, () => this.drawBadge(ctx, th, need)]);
     }
     for (const a of this.actors) items.push([a.y + 0.2, () => a.draw(ctx)]);
     for (const f of this.floorFood) items.push([f.y + 1, () => {
@@ -651,31 +804,104 @@ export class World {
       ctx.fillStyle = `rgba(38,30,98,${0.5 * night})`;
       ctx.fillRect(v.x0 - 10, v.y0 - 10, v.w + 20, v.h + 20);
     }
-    if (this.things.lamp.on) {
-      const l = this.things.lamp;
+    const l = garden ? night > 0.02 && this.things.home : this.things.lamp.on && this.things.lamp;
+    if (l) {
       const g = ctx.createRadialGradient(l.x, l.y - 280, 20, l.x, l.y - 280, 330);
       g.addColorStop(0, `rgba(255,222,140,${0.2 + night * 0.4})`);
       g.addColorStop(1, 'rgba(255,222,140,0)');
       ctx.fillStyle = g;
       ctx.fillRect(l.x - 340, l.y - 620, 680, 680);
     }
+    if (garden && night > 0.02) drawStars(ctx, v, t, night);
     if (this.things.lights) paint(this.things.lights, 'back');
     for (const s of this.soap) { ctx.save(); ctx.translate(s.x, s.y); drawSoap(ctx, s.r, t + s.o); ctx.restore(); }
-    for (const a of this.actors) { const icon = this.showsBubble(a); if (icon) this.drawBubble(ctx, a, icon); }
+    const wishing = this.actors.filter((a) => this.showsBubble(a));
+    for (const a of wishing) this.drawTrail(ctx, a);
+    for (const a of wishing) this.drawBubble(ctx, a, this.showsBubble(a));
+    drawLesson(ctx, this);
     this.drawParticles(ctx);
+    if (this.moving) this.drawMoving(ctx);
+    if (this.posing?.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${this.posing.flash})`; ctx.fillRect(v.x0 - 10, v.y0 - 10, v.w + 20, v.h + 20); }
   }
 
-  drawBubble(ctx, a, icon) {
+  // A round badge over a planter: plant, water or pick.
+  drawBadge(ctx, th, icon) {
+    const y = th.y - (th.plot.seed ? [128, 150, 206][th.plot.stage] : 112) + Math.sin(this.t * 4 + th.x) * 5;
+    ell(ctx, th.x, y, 33);
+    ink(ctx, icon === 'pick' ? '#fff0b8' : '#fffdf8', 'rgba(122,85,104,0.55)', 3);
+    ctx.save();
+    ctx.translate(th.x, y);
+    drawIcon(ctx, icon, 46, this.t);
+    ctx.restore();
+  }
+
+  // ---------- photos ----------
+
+  // Everyone lines up and smiles. Tapping the screen takes the picture right away.
+  startPhoto() {
+    if (!this.calm) return;
+    this.dropFood(true);
+    this.posing = { t: 0, smiled: 0, now: false, shot: null, flash: 0 };
+    const n = this.actors.length;
+    [...this.actors].sort((a, b) => a.x - b.x).forEach((a, i) => {
+      const x = (i - (n - 1) / 2) * (n > 3 ? 150 : 225);
+      a.run(act.smile(a, this, x, n > 3 && i % 2 ? 662 : 736), true);
+    });
+    document.body.classList.add('posing');
+    this.say('Photo time! Everybody smile!');
+  }
+
+  updatePhoto(dt) {
+    const p = this.posing;
+    if (p.shot) {
+      p.flash -= dt * 2.2;
+      if (p.flash > 0) return;
+      this.posing = null;
+      document.body.classList.remove('posing');
+      this.ui.showPhoto(p.shot);
+      return;
+    }
+    p.t += dt;
+    if (p.t > 5 || this.actors.every((a) => a.act === 'smile')) p.smiled += dt;
+    if (p.smiled < 1.3 && !(p.now && p.t > 0.3)) return;
+    sound.play('shutter');
+    this.draw();
+    p.shot = this.snapshot();
+    p.flash = 1;
+  }
+
+  // The middle of the screen as a picture.
+  snapshot() {
+    const { width: W, height: H } = this.canvas;
+    const h = Math.min(H, W * 0.75);
+    const w = h / 0.75;
+    const c = document.createElement('canvas');
+    c.width = 1000;
+    c.height = 750;
+    const x = c.getContext('2d');
+    for (const layer of [this.base, this.canvas]) x.drawImage(layer, (W - w) / 2, H - h, w, h, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+
+  // The little dots between a pet and its wish bubble.
+  drawTrail(ctx, a) {
     const b = this.bubbleSpot(a);
     const h = a.head();
-    const k = 1 + Math.sin(this.t * 4) * 0.04;
     ctx.fillStyle = '#fffdf8';
     ctx.strokeStyle = 'rgba(122,85,104,0.55)';
     ctx.lineWidth = 4;
     for (const [u, r] of [[0.3, 7], [0.5, 11]]) { ell(ctx, lerp(h.x + 30 * a.dir, b.x, u), lerp(h.y - 62 * a.s, b.y + 30, u), r); ctx.fill(); ctx.stroke(); }
+  }
+
+  drawBubble(ctx, a, icon) {
+    const b = this.bubbleSpot(a);
+    const k = 1 + Math.sin(this.t * 4) * 0.04;
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.scale(k, k);
+    ctx.fillStyle = '#fffdf8';
+    ctx.strokeStyle = 'rgba(122,85,104,0.55)';
+    ctx.lineWidth = 4;
     const puffs = [[-34, -16, 34], [8, -32, 37], [38, -4, 33], [18, 28, 34], [-24, 24, 34]];
     for (const [x, y, r] of puffs) { ell(ctx, x, y, r); ctx.stroke(); }
     for (const [x, y, r] of puffs) { ell(ctx, x, y, r); ctx.fill(); }
@@ -727,6 +953,8 @@ export class World {
         case 'sparkle': star(ctx, 0, 0, 15 * z, 0, 0.3, 4); ink(ctx, '#ffffff', '#9fd8f5', 2); break;
         case 'crumb': ell(ctx, 0, 0, 5 * z, 4 * z); ink(ctx, '#d99c58'); break;
         case 'drop': ell(ctx, 0, 0, 5 * z, 7 * z); ink(ctx, '#8ed6f7', '#ffffff', 1.5); break;
+        case 'dirt': ell(ctx, 0, 0, 7 * z, 5.5 * z); ink(ctx, '#8a5c3c'); break;
+        case 'confetti': ctx.fillStyle = CONFETTI[p.hue]; ctx.scale(1, Math.cos(p.life * 8 + p.hue)); ctx.fillRect(-9, -6, 18, 12); break;
         case 'ring': ell(ctx, 0, 0, 16 + u * 46, 6 + u * 17); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * (1 - u); ctx.stroke(); break;
         case 'note': case 'zzz':
           ctx.font = `800 ${p.type === 'zzz' ? 30 + u * 22 : 46}px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif`;

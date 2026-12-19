@@ -5,8 +5,8 @@ import { fetch } from './behaviors.js';
 import * as sound from '../audio/sound.js';
 
 const foodName = (id) => FOODS.find((f) => f.id === id).many;
-const BLANKETS = ['#8fb8ff', '#ffb0c4', '#b9e08f'];
-const RUG_SPOTS = [[-245, 686], [245, 690], [-22, 738]]; // where pets without a bed lie down
+const BLANKETS = ['#8fb8ff', '#ffb0c4', '#b9e08f', '#ffd98a', '#cdb6ff'];
+const RUG_SPOTS = [[-245, 686], [245, 690], [-22, 738], [-30, 626], [-480, 740]]; // where pets without a bed lie down
 
 // ---------- food ----------
 
@@ -69,12 +69,12 @@ export function startBath(w, a) {
   w.things.tub.drop = 1;
   a.run(bathTime(a, w), true);
   // Everyone else sits down to watch.
-  w.actors.filter((o) => o !== a).forEach((o, i) => o.run(watchBath(o, w, i ? 360 : -360), true));
+  w.actors.filter((o) => o !== a).forEach((o, i) => o.run(watchBath(o, w, (i % 2 ? 1 : -1) * (i < 2 ? 360 : 490), i < 2 ? 690 : 640), true));
   w.say(`Bath time, ${a.pet.name}!`);
 }
 
-function* watchBath(o, w, x) {
-  yield* o.walkTo(x, 690, 1.4);
+function* watchBath(o, w, x, y) {
+  yield* o.walkTo(x, y, 1.4);
   o.dir = -Math.sign(x);
   o.setAct('watch');
   while (w.bath) yield;
@@ -276,4 +276,25 @@ export function wakeUp(w) {
   sound.setTune('day');
   sound.play('bird');
   w.say('Good morning!');
+}
+
+// ---------- in and out of the garden, and photos ----------
+
+export function* leave(a, out, i) {
+  yield* a.walkTo(out.x + (i ? (i % 2 ? 34 : -20) : 0), 612 + i * 5, 2.6);
+  while (true) yield;
+}
+
+export function* arrive(a, w, i) {
+  yield* a.wait(0.15 * i);
+  yield* a.walkTo(rand(-320, 320), rand(Math.max(640, w.front), 735), 1.5);
+  yield* a.hold('joy', 0.9);
+}
+
+export function* smile(a, w, x, y) {
+  yield* a.walkTo(x, y, 2.4);
+  a.dir = x > 10 ? -1 : 1;
+  a.setAct('smile');
+  while (w.posing) yield;
+  yield* a.hold('joy', 1);
 }

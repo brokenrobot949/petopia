@@ -2,22 +2,32 @@
 <style>body{margin:0;background:#cfe6df;font:14px sans-serif}canvas{display:block}</style>
 <canvas id="c"></canvas>
 <script type="module">
+// lab.html          every species in many poses
+// lab.html?wear     every species in every outfit
+// lab.html?icons    every button picture
 import { SPECIES, COLLARS } from '../data/pets.js';
+import { OUTFITS } from '../data/outfits.js';
+import { ITEMS } from '../data/items.js';
 import { drawPet } from '../js/art/pet.js';
+import { drawIcon, ICONS } from '../js/art/icons.js';
 import { poseTarget } from '../js/world/poses.js';
 const c = document.getElementById('c'), x = c.getContext('2d');
-const acts = ['stand','walk','sit','beg','lie','sleep','eat','joy','peek','air'];
-c.width = 1500; c.height = 1000;
-let row = 0;
-for (const [species, s] of Object.entries(SPECIES)) {
-  acts.forEach((act, i) => {
-    x.save(); x.translate(140 + (i % 5) * 300, 270 + row * 320 + 0); x.scale(0.5, 0.5);
-    x.translate((i >= 5 ? 1 : 0) * 0, 0);
-    if (i >= 5) x.translate(0, 320);
-    drawPet(x, { species, coat: s.coats[i % 3] }, poseTarget(act, 0.5, { phase: 0.8 }), { collar: COLLARS[i % 6], blanket: act === 'sleep' ? '#8fb8ff' : null, dirt: act === 'stand' ? 1 : 0 });
-    x.fillStyle = '#333'; x.font = '26px sans-serif'; x.fillText(act, -30, 34);
-    x.restore();
+const label = (s) => { x.fillStyle = '#333'; x.font = '26px sans-serif'; x.textAlign = 'center'; x.fillText(s, 0, 40); };
+if (location.search === '?icons') {
+  c.width = 1400; c.height = 900;
+  [...Object.keys(ICONS), ...OUTFITS.map((o) => o.id), ...ITEMS.map((i) => i.id)].forEach((id, i) => {
+    x.save(); x.translate(60 + (i % 12) * 115, 60 + Math.floor(i / 12) * 130); x.fillStyle = '#fff8ec'; x.fillRect(-52, -52, 104, 104); drawIcon(x, id, 90); x.scale(0.5, 0.5); x.translate(0, 90); label(id); x.restore();
   });
-  row++;
+} else {
+  const wear = location.search === '?wear';
+  const list = wear ? OUTFITS.map((o) => o.id) : ['stand', 'walk', 'sit', 'lie', 'sleep', 'joy', 'dig', 'paw', 'dance', 'tumble', 'tilt', 'ride'];
+  c.width = 1500; c.height = 900;
+  Object.entries(SPECIES).forEach(([species, s], row) => list.forEach((id, i) => {
+    x.save(); x.translate(60 + i * 125, 155 + row * 175); x.scale(0.46, 0.46);
+    const slot = wear && OUTFITS.find((o) => o.id === id).slot;
+    const act = wear ? (i % 2 ? 'sit' : 'stand') : id;
+    drawPet(x, { species, coat: s.coats[wear ? 0 : i % 3] }, poseTarget(act, 0.5, { phase: 0.8 }), { collar: COLLARS[i % 6], t: 0.6, wear: wear ? { [slot]: id } : null, blanket: act === 'sleep' ? '#8fb8ff' : null });
+    label(id); x.restore();
+  }));
 }
 </script>

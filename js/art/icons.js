@@ -1,6 +1,8 @@
 // Pictures for buttons and thought bubbles. Each fits a 100 x 100 square centered on 0,0.
 import { ell, rr, ink, heart, star, TAU } from './draw.js';
 import { drawFood, drawBall, drawSponge, drawThingPicture, paw, THINGS, FOOD_ART } from './things.js';
+import { drawPlant, drawWaterCan } from './garden.js';
+import { drawOutfit, OUTFIT_ART } from './outfits.js';
 
 const L = '#7a5568';
 const { sin, cos, PI } = Math;
@@ -10,7 +12,7 @@ function iconBubble(c, x, y, r) {
   c.beginPath(); c.arc(x, y, r * 0.65, PI * 1.1, PI * 1.5); c.strokeStyle = '#fff'; c.lineWidth = 4; c.lineCap = 'round'; c.stroke();
 }
 
-const ICONS = {
+export const ICONS = {
   food(c) {
     c.save(); c.translate(-13, -17); drawFood(c, 'biscuit', 50); c.restore();
     c.save(); c.translate(19, -15); drawFood(c, 'berry', 40); c.restore();
@@ -88,6 +90,54 @@ const ICONS = {
   },
   heartEmpty(c) { heart(c, 0, 0, 33); ink(c, '#f0e2e4', '#cdb6bd', 3); },
   sponge(c) { drawSponge(c); },
+  flower(c) { drawPlant(c, 'flower', 100); },
+  carrots(c) { drawPlant(c, 'carrots', 100); },
+  berries(c) { drawPlant(c, 'berries', 100); },
+  water(c) { c.scale(0.72, 0.72); c.translate(18, 4); drawWaterCan(c); },
+  plus(c) { c.beginPath(); c.moveTo(-26, 0); c.lineTo(26, 0); c.moveTo(0, -26); c.lineTo(0, 26); c.strokeStyle = '#55b86a'; c.lineWidth = 16; c.lineCap = 'round'; c.stroke(); },
+  drop(c) {
+    c.beginPath(); c.moveTo(0, -40); c.bezierCurveTo(16, -12, 30, 0, 30, 16); c.bezierCurveTo(30, 50, -30, 50, -30, 16); c.bezierCurveTo(-30, 0, -16, -12, 0, -40); c.closePath(); ink(c, '#6cc4ee', '#3b7fa8', 4);
+    ell(c, -12, 18, 6, 10, 0.4); ink(c, 'rgba(255,255,255,0.8)');
+  },
+  pick(c) { star(c, 0, 2, 44, 0, 0.5); ink(c, '#ffc83d', '#b9822a', 4); },
+  home(c) {
+    rr(c, 14, -38, 13, 24, 3); ink(c, '#d9907a', L, 3);
+    c.beginPath(); c.rect(-27, -8, 54, 44); ink(c, '#ffe9c9', L, 3);
+    c.beginPath(); c.moveTo(-42, -4); c.lineTo(0, -41); c.lineTo(42, -4); c.closePath(); ink(c, '#ef7d7d', L, 3);
+    rr(c, -11, 6, 22, 30, 10); ink(c, '#ffb86b', L, 3);
+  },
+  garden(c) {
+    ell(c, 0, 26, 44, 14); ink(c, '#8fd07f', '#4d8f57', 3);
+    c.save(); c.translate(17, 20); c.fillStyle = '#b07a52'; c.fillRect(-5, -26, 10, 28); ell(c, 0, -38, 22, 21); ink(c, '#7ccb78', '#3f8550', 3); for (const [x, y] of [[-8, -42], [7, -34], [6, -48]]) { ell(c, x, y, 4); c.fillStyle = '#f0525f'; c.fill(); } c.restore();
+    c.save(); c.translate(-20, 24); c.scale(0.42, 0.42); drawPlant(c, 'flower', 120); c.restore();
+  },
+  camera(c) {
+    rr(c, -16, -33, 32, 18, 6); ink(c, '#8a7bb8', L, 3); rr(c, -42, -22, 84, 56, 14); ink(c, '#b7a4ff', L, 3);
+    ell(c, 0, 7, 22); ink(c, '#fffaf1', L, 3); ell(c, 0, 7, 14); ink(c, '#4b4463'); ell(c, -5, 2, 5); ink(c, '#fff'); ell(c, 30, -11, 5); ink(c, '#ffd65c', L, 2);
+  },
+  album(c) {
+    c.save(); c.rotate(-0.14); rr(c, -38, -32, 60, 62, 6); ink(c, '#fffaf1', L, 3); c.restore();
+    c.rotate(0.1); rr(c, -22, -30, 60, 64, 6); ink(c, '#fff', L, 3); c.beginPath(); c.rect(-15, -23, 46, 40); c.fillStyle = '#a5dcf8'; c.fill();
+    c.fillStyle = '#e57f5e'; paw(c, 8, -2, 0.42, 0);
+  },
+  tricks(c) {
+    c.save(); c.rotate(0.6); rr(c, -5, -8, 10, 50, 5); ink(c, '#b79bff', L, 3); c.restore();
+    star(c, 9, -15, 27, 0.2, 0.52); ink(c, '#ffd65c', '#b9822a', 3.5);
+    c.fillStyle = '#ff8fb0'; star(c, -27, -25, 9, 0, 0.5); c.fill(); c.fillStyle = '#6cc4ee'; star(c, 33, 22, 8, 0, 0.5); c.fill();
+  },
+  dress(c) { c.save(); c.translate(-12, -6); c.rotate(-0.15); drawOutfit(c, 'party', 84); c.restore(); c.save(); c.translate(20, 26); drawOutfit(c, 'bowtie', 60); c.restore(); },
+  players(c) {
+    for (const [x, col] of [[-19, '#ffb547'], [19, '#6cc4ee']]) { c.beginPath(); c.moveTo(x - 21, 36); c.quadraticCurveTo(x - 20, 6, x, 6); c.quadraticCurveTo(x + 20, 6, x + 21, 36); c.closePath(); ink(c, col, L, 3); ell(c, x, -12, 16); ink(c, '#ffe0c2', L, 3); }
+  },
+  bin(c) {
+    c.beginPath(); c.moveTo(-26, -18); c.lineTo(26, -18); c.lineTo(20, 38); c.lineTo(-20, 38); c.closePath(); ink(c, '#c9d4e6', L, 3);
+    rr(c, -33, -28, 66, 11, 5); ink(c, '#dfe7f3', L, 3); rr(c, -10, -37, 20, 9, 4); ink(c, '#dfe7f3', L, 3);
+    c.strokeStyle = 'rgba(122,85,104,0.5)'; c.lineWidth = 5; for (const x of [-10, 0, 10]) { c.beginPath(); c.moveTo(x, -8); c.lineTo(x * 0.85, 29); c.stroke(); }
+  },
+  lock(c) {
+    c.beginPath(); c.arc(0, -10, 17, PI, 0); c.lineTo(17, 4); c.moveTo(-17, -10); c.lineTo(-17, 4); c.strokeStyle = L; c.lineWidth = 9; c.stroke();
+    rr(c, -27, -2, 54, 42, 10); ink(c, '#ffc857', L, 3); heart(c, 0, 18, 10); c.fillStyle = '#fff'; c.fill();
+  },
   question(c) {
     c.fillStyle = '#b9a3ae'; c.font = '800 62px ui-rounded, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 0, 4);
   },
@@ -97,6 +147,7 @@ const ICONS = {
 export function drawIcon(ctx, name, size, t = 0) {
   ctx.save();
   if (ICONS[name]) { ctx.scale(size / 100, size / 100); ICONS[name](ctx, t); }
+  else if (OUTFIT_ART[name]) drawOutfit(ctx, name, size);
   else if (FOOD_ART[name]) drawFood(ctx, name, size * 0.86);
   else if (THINGS[name] || name === 'ball') drawThingPicture(ctx, name, size, t);
   ctx.restore();

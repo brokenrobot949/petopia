@@ -2,6 +2,7 @@
 // `back` is drawn behind a pet using it, `front` in front, so pets can climb inside boxes and beds.
 // s.wig is 1 right after a tap and fades to 0; it makes things wobble.
 import { shade, ell, rr, ink, star, heart } from './draw.js';
+import { GARDEN, apple } from './garden.js';
 
 const L = '#7a5568';
 const { sin, cos, PI } = Math;
@@ -33,7 +34,7 @@ function frame(ctx, x, y, w, h, bg, art) {
 }
 
 export function drawRoomBase(ctx, v) {
-  const { x0, y0, w, h, k = 1 } = v;
+  const { x0, y0, w, h, k = 1, door } = v;
   const g = ctx.createLinearGradient(0, y0, 0, HORIZON);
   g.addColorStop(0, '#b4ddd6');
   g.addColorStop(1, '#d6efe6');
@@ -71,8 +72,8 @@ export function drawRoomBase(ctx, v) {
   ctx.fillRect(x0, HORIZON + 4, w, 7);
   ctx.fillRect(x0, HORIZON - 28, w, 3);
 
-  // Pictures on the wall
-  frame(ctx, 235 * k, 250, 112, 92, '#ffd9e2', () => { ctx.fillStyle = '#ef7d95'; heart(ctx, 0, -2, 26); ctx.fill(); });
+  // Pictures on the wall. The garden door takes the place of the first one.
+  if (!door) frame(ctx, 235 * k, 250, 112, 92, '#ffd9e2', () => { ctx.fillStyle = '#ef7d95'; heart(ctx, 0, -2, 26); ctx.fill(); });
   frame(ctx, 400 * k, 205, 92, 112, '#fff3c9', () => { ctx.fillStyle = '#b58a5a'; paw(ctx, 0, 4, 0.62, 0); });
 }
 
@@ -412,6 +413,8 @@ export const THINGS = {
       }
     },
   },
+
+  ...GARDEN,
 };
 
 // ---------- small objects ----------
@@ -444,6 +447,7 @@ export function drawSoap(ctx, r, t) {
 
 // Foods are about 80 units across, centered.
 export const FOOD_ART = {
+  apple(ctx) { apple(ctx); },
   biscuit(ctx) {
     ctx.rotate(-0.4);
     const bone = (grow) => {

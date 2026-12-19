@@ -18,20 +18,29 @@ short tablet test checklist. Never ask Rob to edit code.
 - Saves and caches start with `petopia-`, because all of Rob's games share one web address.
 
 ## Where things are
-- data/balance.js: every number that sets the pace. data/items.js, data/pets.js: content.
-- js/core/rules.js: wishes, coins, friendship. No drawing, sound or clock, so it can be tested alone.
+- data/balance.js: every number that sets the pace. data/items.js (things, seeds), data/pets.js, data/outfits.js,
+  data/tricks.js: content.
+- js/core/rules.js: wishes, coins, friendship, plants, tricks. No drawing, sound or clock, so it can be tested alone.
+- js/core/save.js: one save per child (1 to 4). Child 1 keeps the stage 1 save name. js/core/photos.js: the album (IndexedDB).
 - js/art: drawings. js/world/poses.js: body positions. js/world/behaviors.js: what pets do with each thing.
-- js/world/activities.js: feeding, bath, bubbles, ball, bedtime. js/world/world.js: the room and touch.
-- js/games/treats.js: the mini-game. js/ui/ui.js: buttons, shop, cards, grown-ups menu.
+- js/world/activities.js: feeding, bath, bubbles, ball, bedtime. js/world/garden.js: garden toys, planters, apple tree.
+  js/world/tricks.js: lessons (follow the stars) and shows. js/world/world.js: the room, the garden, photos and touch.
+- js/games/treats.js: the mini-game. js/ui/ui.js: buttons, shop, dressing up, album, cards, grown-ups menu.
+- Anything that starts an activity must check `world.calm` first, or pets can get stuck half way through a door.
 
 ## Adding a shop item
 1. data/items.js: name, price, spoken line. 2. js/art/things.js: the drawing. 3. js/world/behaviors.js `USE`:
-what a pet does with it. Every item must give pets something to do.
+what a pet does with it (js/world/garden.js `USE_GARDEN` for garden things). Every item must give pets something to do.
+If only one pet fits, add it to `SOLO` in js/world/world.js.
+Outfits: data/outfits.js and js/art/outfits.js. Tricks: data/tricks.js, plus `DO` and `PATHS` in js/world/tricks.js.
 
 ## Before every release
 - Bump version.js, list any new file in sw.js, then run `node tools/test-rules.mjs`.
-- Preview with the "petopia" entry in .claude/launch.json. Run tools/stress.js after changing pet behavior.
+- Preview with the "petopia" entry in .claude/launch.json. Test on "petopia-test" (port 8151): it has its own save, so
+  Rob's own pets on port 8150 are never touched. Run tools/stress.js there after changing pet behavior, and look at
+  moving things with tools/filmstrip.js.
 
 ## Status
 Stage 1 (0.1.0): one room, puppy/kitten/bunny, feed/bath/play/sleep/cuddle, treat game, 8 shop items, up to 3 pets.
-Next, after watching children play: garden, outfits, tricks, sibling profiles, photo album. Later: farm, pond, forest, vet.
+Stage 2 (0.2.0): garden with planters and 4 toys, 12 outfits, 6 tricks, fox and panda, up to 5 pets, a game per child,
+photo album. Later, after watching children play: farm, pond, forest, vet.

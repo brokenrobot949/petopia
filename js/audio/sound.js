@@ -111,6 +111,14 @@ const SOUNDS = {
   bubble: () => tone([300, r(700, 1000)], 0.12, { vol: 0.06 }),
   woof: () => [0, 0.2].forEach((at) => { tone([430, 560, 260], 0.13, { type: 'sawtooth', vol: 0.3, filter: 900, at }); noise(0.07, { vol: 0.08, at, from: 900, to: 500 }); }),
   mew: () => tone([620, 900, 820, 520], 0.5, { type: 'sawtooth', vol: 0.34, filter: 1500, q: 2.2, attack: 0.06 }),
+  yip: () => [0, 0.17].forEach((at) => tone([760, 1350, 900], 0.12, { type: 'triangle', vol: 0.2, at })),
+  hum: () => tone([240, 330, 300, 250], 0.45, { type: 'triangle', vol: 0.26, attack: 0.06 }),
+  pour: () => noise(1.3, { vol: 0.13, from: 2600, to: 3400, q: 1.4 }),
+  dig: () => { for (let i = 0; i < 4; i++) noise(0.1, { vol: 0.16, at: i * 0.18, from: 700, to: 300, q: 1.5 }); },
+  grow: () => [0, 2, 4].forEach((n, i) => tone([SCALE[n] * 0.8, SCALE[n]], 0.25, { vol: 0.12, at: i * 0.1 })),
+  whee: () => tone([420, 1050, 620], 0.7, { vol: 0.12, attack: 0.05 }),
+  shutter: () => { noise(0.05, { vol: 0.3, from: 3000, to: 2000 }); noise(0.07, { vol: 0.25, at: 0.11, from: 2200, to: 1200 }); },
+  cheer: () => { for (let i = 0; i < 26; i++) noise(0.05, { vol: 0.1, at: r(0, 1.4), from: r(1200, 2600), to: 1500, q: 2 }); [0, 4, 7].forEach((n, i) => tone(SCALE[n], 0.6, { type: 'triangle', vol: 0.13, at: 0.1 + i * 0.12 })); },
   squeak: () => [0, 0.15].forEach((at) => tone([1150, 1700, 1250], 0.1, { vol: 0.12, at })),
 };
 

@@ -1,6 +1,8 @@
 // Every kind of pet. To add a coat, add a color set. To add a species, add an entry here and its
 // ears, tail and face in js/art/pet.js.
 // fur: main color, soft: muzzle/belly/paws, dark: ears/patches/stripes, line: outline, inner: inside ear
+// limb and paw: leg and paw colors, when they differ from fur and soft
+// later: only offered once there is already a pet at home, so the very first choice stays small
 export const SPECIES = {
   puppy: {
     name: 'Puppy',
@@ -27,6 +29,26 @@ export const SPECIES = {
       { fur: '#fffaf6', soft: '#ffffff', dark: '#f3dcd8', line: '#8d6f78', inner: '#ffb9c4', nose: '#ee7f95' },
       { fur: '#c6b5da', soft: '#f8f2fd', dark: '#a995c3', line: '#635078', inner: '#f9c0d4', nose: '#e27796' },
       { fur: '#d8a77c', soft: '#fff0de', dark: '#b98358', line: '#70492f', inner: '#f9bdb2', nose: '#dd7476' },
+    ],
+  },
+  fox: {
+    name: 'Fox',
+    sound: 'yip',
+    later: true,
+    coats: [
+      { fur: '#f58a4b', soft: '#fff6ea', dark: '#5c3b3f', line: '#7d3c20', inner: '#ffd3bd', nose: '#3f2c33', paw: '#6b454a' },
+      { fur: '#dfeaf6', soft: '#ffffff', dark: '#9db4d0', line: '#62779a', inner: '#f9cfd8', nose: '#4c5875', paw: '#b9cbe2' },
+      { fur: '#8f7fb4', soft: '#f7efff', dark: '#564a78', line: '#41355f', inner: '#f3bcd6', nose: '#3a2f50', paw: '#665890' },
+    ],
+  },
+  panda: {
+    name: 'Panda',
+    sound: 'hum',
+    later: true,
+    coats: [
+      { fur: '#fffdf8', soft: '#ffffff', dark: '#544d5f', line: '#4b4355', inner: '#7a7188', nose: '#443b4d', limb: '#544d5f', paw: '#6d6579' },
+      { fur: '#fff6e6', soft: '#fffdf6', dark: '#9c6b4a', line: '#6f472f', inner: '#c79a7a', nose: '#5b3a2a', limb: '#9c6b4a', paw: '#b78360' },
+      { fur: '#fdf3f8', soft: '#ffffff', dark: '#e08fb0', line: '#93546f', inner: '#f7c5d8', nose: '#a5516f', limb: '#e08fb0', paw: '#efb0c8' },
     ],
   },
 };

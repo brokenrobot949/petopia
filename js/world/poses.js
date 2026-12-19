@@ -6,10 +6,10 @@ export const BASE = {
   hfx: -26, hfy: -5, ffx: 56, ffy: -5, hnx: -44, hny: 0, fnx: 36, fny: 0,
   haunch: 0, tail: 0, ear: 0,
   blink: 0, open: 0, tongue: 0, happy: 0, sleep: 0, lookX: 0.4, lookY: 0,
-  sx: 1, sy: 1, spin: 0,
+  sx: 1, sy: 1, spin: 0, pivot: 95, // pivot: how far above the ground it turns when it spins
 };
 // These jump straight to their value instead of gliding.
-export const SNAP = new Set(['spin', 'blink', 'happy', 'sleep']);
+export const SNAP = new Set(['spin', 'pivot', 'blink', 'happy', 'sleep']);
 
 const { sin, cos, abs, max, PI } = Math;
 const breathe = (t) => sin(t * 2.3) * 1.6;
@@ -90,6 +90,20 @@ export const POSES = {
   yawn: (t) => ({ ...SIT, headRot: -0.16, open: sin(Math.min(PI, t * 1.8)), sleep: 1, tail: 0.6, ear: 0.14 }),
   stretch: () => ({ bodyRot: 0.3, bodyY: -74, headX: 78, headY: -112, fnx: 84, ffx: 100, happy: 1, tail: -0.5 }),
   peek: (t) => ({ ...SIT, headY: -158, headRot: sin(t * 3) * 0.12, lookX: sin(t * 2), fnx: 70, fny: -86, ffx: 4, ffy: -88 }),
+  dig: (t) => ({
+    bodyRot: 0.2, bodyY: -74, headX: 84, headY: -96 + sin(t * 14) * 3, headRot: 0.2, lookY: 1, tail: sin(t * 14) * 0.4,
+    fnx: 62 + sin(t * 18) * 20, fny: -10 - max(0, cos(t * 18)) * 18, ffx: 74 - sin(t * 18) * 20, ffy: -12 - max(0, -cos(t * 18)) * 18,
+  }),
+  paw: (t) => ({ ...SIT, happy: 1, open: 0.3, headX: 30, headRot: -0.1, fnx: 96, fny: -104 + sin(t * 6) * 6, tail: sin(t * 12) * 0.4 + 0.5 }),
+  dance: (t) => ({
+    ...SIT, bodyRot: -0.95 + sin(t * 8) * 0.1, bodyY: -88 + abs(sin(t * 8)) * -8, headX: 16 + sin(t * 8) * 10, headY: -196 + abs(sin(t * 8)) * -8, headRot: sin(t * 8) * 0.2,
+    happy: 1, open: 0.35, fnx: 70, fny: -96 + sin(t * 16) * 22, ffx: 40, ffy: -100 - sin(t * 16) * 22, tail: sin(t * 16) * 0.6 + 0.4, ear: abs(sin(t * 8)) * 0.3,
+  }),
+  tumble: () => ({ ...LIE, bodyY: -52, headX: 46, headY: -74, headRot: 0.3, happy: 1, pivot: 56, hnx: -40, hny: -16, hfx: -26, hfy: -18, fnx: 44, fny: -14, ffx: 56, ffy: -18, tail: 0.7, ear: 0.2 }),
+  tilt: (t) => ({ ...SIT, headRot: 0.3 + sin(t * 2) * 0.03, headX: 30, tail: 0.4, ear: 0.15 }),
+  crawl: (t, a) => ({ ...LIE, bodyY: -50, headX: 66, headY: -80, hnx: -40 + sin(a.phase) * 16, fnx: 60 - sin(a.phase) * 16, hfx: -26 - sin(a.phase) * 16, ffx: 74 + sin(a.phase) * 16, tail: sin(a.phase) * 0.3 + 0.4 }),
+  ride: (t) => ({ ...SIT, pivot: 0, happy: 1, open: 0.45, fnx: 58, fny: -14, ffx: 68, ffy: -18, ear: 0.25, tail: 0.6 + sin(t * 8) * 0.2 }),
+  smile: (t) => ({ ...SIT, turn: 0.4, lookX: 0, headX: 24, headY: -170 + breathe(t), open: 0.22, tail: sin(t * 7) * 0.3 + 0.5 }),
   catching: (t, a) => ({ ...POSES.walk(t, a), headRot: -0.2, headY: -162, lookY: -1 }),
 };
 

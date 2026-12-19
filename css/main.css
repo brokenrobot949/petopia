@@ -86,8 +86,9 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
 #corner {
   top: calc(14px + env(safe-area-inset-top));
   right: calc(16px + env(safe-area-inset-right));
-  display: flex;
-  gap: var(--gap);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: calc(var(--gap) * 0.9);
 }
 #corner .btn { width: calc(var(--btn) * 0.9); height: calc(var(--btn) * 0.9); }
 
@@ -104,6 +105,21 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
   display: flex;
   gap: var(--gap);
 }
+
+/* Everything out of the way for a photo. */
+.posing.playing #coins, .posing.playing #corner, .posing.playing #gearspot, .posing.playing #tray { opacity: 0; visibility: hidden; pointer-events: none; }
+
+/* Tricks: a little star row shows how far the pet has come. */
+.trick { position: relative; }
+.trick .pips { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; background: var(--cream); border-radius: 99px; padding: 4px 8px; box-shadow: 0 2px 0 var(--edge); }
+.trick .pips i { width: 13px; height: 13px; border-radius: 50%; background: #ecdccf; }
+.trick .pips i.on { background: var(--sun); }
+.trick.known { background: #fff3cf; }
+.trick.known .pips i { background: var(--green); }
+.trick.locked { background: #efe5dc; }
+.trick.locked .pic { opacity: 0.35; filter: grayscale(1); }
+.trick .needs { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; background: var(--cream); border-radius: 99px; padding: 2px 10px 2px 6px; font-size: 18px; box-shadow: 0 2px 0 var(--edge); }
+.trick .needs .pic { width: 20px; height: 20px; opacity: 1; filter: none; }
 
 .ghost { position: fixed; left: 0; top: 0; width: 110px; height: 110px; z-index: 30; pointer-events: none; filter: drop-shadow(0 8px 6px rgba(90, 58, 78, 0.3)); }
 
@@ -161,6 +177,20 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
   place-items: center;
   animation: breathe 1.8s ease-in-out infinite;
 }
+/* One card for each child: their own pets, no reading needed. */
+#players { display: flex; justify-content: center; align-items: stretch; gap: clamp(10px, 2.4vmin, 24px); width: 100%; }
+.player { flex: 0 1 auto; width: clamp(170px, 34vmin, 300px); min-width: 0; background: var(--cream); border: 6px solid #fff; border-radius: 40px; box-shadow: 0 9px 0 var(--edge), 0 18px 30px rgba(90, 58, 78, 0.3); padding: 10px 10px 16px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
+.player.down { transform: translateY(5px); }
+.player .family { position: relative; width: 100%; height: clamp(110px, 24vmin, 210px); }
+.player .petpic { position: absolute; bottom: 0; left: 50%; width: 88%; height: auto; transform: translateX(-50%); z-index: 2; }
+.player .petpic:nth-child(2) { width: 58%; transform: translateX(-104%); z-index: 1; }
+.player .petpic:nth-child(3) { width: 58%; transform: translateX(6%); z-index: 1; }
+.player .petpic:nth-child(1):not(:last-child) { width: 76%; }
+.player .name { font-size: clamp(17px, 3vmin, 27px); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.player .btn.go { pointer-events: none; width: calc(var(--btn) * 0.8); height: calc(var(--btn) * 0.8); }
+.player.new { justify-content: center; align-self: flex-end; flex-direction: row; gap: 0; width: clamp(130px, 24vmin, 210px); padding: 16px 10px; background: #ffeef1; }
+.player.new .pic { width: 46%; height: auto; }
+
 #startbtn svg { width: 52%; margin-left: 8%; }
 @keyframes breathe { 50% { transform: scale(1.06); } }
 
@@ -188,6 +218,8 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
 .panel.wide { width: min(1080px, 100%); overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .panel.wide button { touch-action: pan-y; }
 .panel h2 { margin: 0 70px 2.2vmin; text-align: center; font-size: clamp(24px, 4.8vmin, 44px); line-height: 1.1; }
+.purse { position: absolute; top: 14px; left: 16px; display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 99px; padding: 6px 20px 6px 8px; font-size: clamp(22px, 4vmin, 34px); box-shadow: 0 3px 0 var(--edge); }
+.purse .pic { width: 44px; height: 44px; }
 .btn.close { position: absolute; top: 12px; right: 12px; width: 66px; height: 66px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(130px, 17%), 1fr)); gap: clamp(8px, 1.8vmin, 16px); padding-bottom: 8px; }
@@ -214,6 +246,35 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
 .price .pic, .card .price .pic { width: 30px; height: 30px; }
 .price.take { background: var(--green); color: #fff; animation: breathe 1s ease-in-out infinite; }
 .price.got { background: var(--green); padding: 3px 12px; }
+
+.tabs { display: flex; justify-content: center; gap: clamp(8px, 1.8vmin, 18px); }
+.tab { background: #f3e5da; border-radius: 24px; padding: 6px 22px 6px 12px; display: flex; align-items: center; gap: 8px; min-height: 68px; font-size: clamp(17px, 2.9vmin, 25px); }
+.tab .pic { width: 54px; height: 54px; }
+.tab.on { background: #fff; box-shadow: 0 0 0 5px var(--sun); }
+
+.wardrobe { display: flex; gap: clamp(10px, 2.4vmin, 24px); align-items: flex-start; }
+.model { flex: 0 0 31%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; position: sticky; top: 0; }
+.model > .petpic { width: 100%; height: auto; }
+.model .name { font-size: clamp(20px, 3.8vmin, 34px); }
+.heads { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.head { width: clamp(54px, 9vmin, 78px); height: clamp(54px, 9vmin, 78px); border-radius: 50%; background: #f3e5da; overflow: hidden; }
+.head .petpic { width: 100%; height: 100%; }
+.head.on { background: #fff6dc; box-shadow: 0 0 0 5px var(--sun); }
+.clothes { flex: 1; grid-template-columns: repeat(4, 1fr); }
+.clothes .pic { width: min(100%, 13vmin); }
+.card.worn { background: #dff3da; box-shadow: 0 5px 0 #9ccf90, 0 0 0 5px var(--green); }
+.price.off { width: 52px; border: 4px dashed #d8c6b8; border-radius: 99px; }
+
+.polaroid { background: #fff; border-radius: 14px; padding: 12px 12px 30px; box-shadow: 0 5px 0 var(--edge), 0 8px 20px rgba(90, 58, 78, 0.18); }
+.polaroid .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; pointer-events: none; }
+.polaroid .bigphoto { pointer-events: auto; -webkit-touch-callout: default; touch-action: auto; }
+.snap .polaroid { width: min(84vw, calc((100vh - var(--btn) - 190px) * 1.333)); margin: 0 auto; animation: pop 0.35s ease-out; }
+.album { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 2.2vmin, 20px); padding-bottom: 8px; }
+.album .polaroid:nth-child(odd) { transform: rotate(-1.2deg); }
+.album .polaroid:nth-child(even) { transform: rotate(1deg); }
+.btn.sure { background: #c9364f; box-shadow: 0 6px 0 #8f2237; }
+.bottom.low { min-height: 0; }
+.petcard .btn.small { margin-top: 6px; }
 
 .petrow { display: flex; justify-content: center; gap: clamp(8px, 2vmin, 20px); }
 .petcard { flex: 1 1 0; max-width: 300px; min-width: 0; padding: 6px 8px 14px; }

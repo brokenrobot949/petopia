@@ -1,10 +1,11 @@
 // Starts the game and keeps it running: loads the save, listens for touches, and moves time forward.
 import { World } from './world/world.js';
 import { UI } from './ui/ui.js';
-import { tick } from './core/rules.js';
-import { load, save, keep } from './core/save.js';
+import { newState, tick, grow } from './core/rules.js';
+import { PLAYERS, players, peek, current, choose, first, load, save, keep } from './core/save.js';
 import { BAL } from '../data/balance.js';
 import { sleepNow } from './world/activities.js';
+import { sparkleGrown } from './world/garden.js';
 import * as sound from './audio/sound.js';
 import * as voice from './audio/voice.js';
 
@@ -18,8 +19,14 @@ const WISH_LINES = {
   sleep: (n) => `${n} is sleepy.`,
 };
 
+// The garden keeps growing while the game is closed.
+const open = (state) => {
+  if (state.seen) grow(state, Math.max(0, (Date.now() - state.seen) / 1000));
+  return state;
+};
+
 const game = {
-  state: load(),
+  state: open(first()),
   world: null,
   ui: null,
   played: 0,       // seconds played since the pets last slept for the night
@@ -48,6 +55,32 @@ const game = {
     if (this.state.restUntil > Date.now()) this.rest();
   },
 
+  // Let another child play: save, then back to the start screen.
+  toStart() {
+    if (this.state.pets.length) save(this.state);
+    this.ui.onClose = null;
+    if (this.ui.sheetOpen) this.ui.closeSheet();
+    if (!this.state.pets.length) this.enter(players()[0] || 1);
+    else this.world.reset();
+    this.played = 0;
+    this.bedtime = false;
+    sound.setTune('day');
+    this.ui.showTray('none');
+    this.ui.showHud(false);
+    showStart();
+  },
+
+  canGoBack: () => players().length > 0,
+
+  // Switch to another child's pets.
+  enter(n, fresh = false) {
+    choose(n);
+    this.state = fresh ? newState() : open(load());
+    this.world.reset();
+    this.applySettings();
+    this.ui.refresh();
+  },
+
   rest() {
     sleepNow(this.world);
     this.ui.showTray('none');
@@ -64,6 +97,11 @@ const game = {
 
   update(dt) {
     const { world, ui, state } = this;
+    const grown = state.pets.length ? grow(state, dt) : [];
+    if (grown.length) {
+      if (world.place === 'garden') for (const i of grown) sparkleGrown(world, i);
+      this.changed();
+    }
     if (world.mode === 'free' && !ui.sheetOpen && state.pets.length) {
       this.played += dt;
       const limit = state.settings.sleepyMinutes * 60;
@@ -126,12 +164,28 @@ const lift = (e) => {
 };
 stage.addEventListener('pointerup', lift);
 stage.addEventListener('pointercancel', lift);
-for (const n of ['contextmenu', 'gesturestart', 'dblclick', 'dragstart']) document.addEventListener(n, (e) => e.preventDefault());
+// Pressing and holding a big photo is left alone, so a grown-up can save it.
+for (const n of ['contextmenu', 'gesturestart', 'dblclick', 'dragstart']) document.addEventListener(n, (e) => { if (!(n === 'contextmenu' && e.target.closest?.('.bigphoto'))) e.preventDefault(); });
 
 // ---------- start screen ----------
+// One card per child, showing their own pets. Before the first pet there is just a big Play button.
 const startBtn = $('startbtn');
-const begin = () => {
+
+function showStart() {
+  const all = players();
+  startBtn.hidden = all.length > 0;
+  $('players').hidden = !all.length;
+  $('players').replaceChildren(...game.ui.playerCards(all.map((n) => ({ n, pets: peek(n).pets })), begin, all.length < PLAYERS.length ? () => {
+    const n = PLAYERS.find((p) => !all.includes(p));
+    game.enter(n, true);
+    begin();
+  } : null));
+  $('start').hidden = false;
+}
+
+const begin = (n = current()) => {
   if ($('start').hidden) return;
+  if (n !== current()) game.enter(n);
   sound.start();
   sound.play('buy');
   keep();
@@ -141,8 +195,9 @@ const begin = () => {
     if (!(game.state.restUntil > Date.now())) voice.say('Welcome back! The pets missed you.');
   } else game.ui.openAdopt(true);
 };
-startBtn.addEventListener('pointerup', begin);
-startBtn.addEventListener('click', begin);
+startBtn.addEventListener('pointerup', () => begin());
+startBtn.addEventListener('click', () => begin());
+showStart();
 
 // ---------- clock ----------
 let last = performance.now();
@@ -173,11 +228,13 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+const autosave = () => { if (!game.leaving && game.state.pets.length) save(game.state); };
+
 let resizing = 0;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => world.resize(), 80); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (!game.leaving) save(game.state);
+    autosave();
     sound.pause();
     voice.hush();
   } else {
@@ -185,7 +242,7 @@ document.addEventListener('visibilitychange', () => {
     sound.resume();
   }
 });
-setInterval(() => { if (!game.leaving && !document.hidden) save(game.state); }, 15000);
+setInterval(() => { if (!document.hidden) autosave(); }, 15000);
 
 // ---------- offline play ----------
 if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {

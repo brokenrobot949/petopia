@@ -4,8 +4,28 @@
     {
       "name": "petopia",
       "runtimeExecutable": "powershell",
-      "runtimeArgs": ["-ExecutionPolicy", "Bypass", "-File", "tools/serve.ps1", "-Port", "8150"],
+      "runtimeArgs": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tools/serve.ps1",
+        "-Port",
+        "8150"
+      ],
       "port": 8150
+    },
+    {
+      "name": "petopia-test",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tools/serve.ps1",
+        "-Port",
+        "8151"
+      ],
+      "port": 8151
     }
   ]
 }

@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newState, adopt, adoptPrice, tick, care, buy, finishTreats, repair, heartsOf } from '../js/core/rules.js';
+import { newState, adopt, adoptPrice, tick, care, buy, buyOutfit, wear, finishTreats, repair, heartsOf, plant, water, grow, ready, pickPlant, practice, knows } from '../js/core/rules.js';
 import { BAL } from '../data/balance.js';
-import { ITEMS, FOODS } from '../data/items.js';
+import { ITEMS, FOODS, SEEDS } from '../data/items.js';
+import { OUTFITS, SLOTS } from '../data/outfits.js';
+import { TRICKS } from '../data/tricks.js';
+import { SPECIES } from '../data/pets.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const seeded = (s) => () => ((s = Math.imul(s ^ (s >>> 15), s | 1) + 0x6d2b79f5) >>> 0) / 4294967296;
@@ -51,14 +54,158 @@ test('cannot overspend, buy twice or adopt more than the house holds', () => {
   adopt(s, 'puppy', 0, 'A');
   assert.equal(adopt(s, 'puppy', 0, 'B'), null);
   assert.equal(buy(s, 'ball'), null);
-  s.coins = 500;
+  s.coins = 1000;
   assert.ok(buy(s, 'ball'));
   assert.equal(buy(s, 'ball'), null);
   assert.ok(adopt(s, 'kitten', 0, 'B'));
   assert.ok(adopt(s, 'bunny', 0, 'C'));
+  assert.ok(adopt(s, 'fox', 0, 'D'));
+  assert.ok(adopt(s, 'panda', 0, 'E'));
+  assert.equal(s.pets.length, 5);
   assert.equal(adoptPrice(s), null);
-  assert.equal(adopt(s, 'bunny', 0, 'D'), null);
-  assert.equal(s.coins, 500 - 10 - 30 - 80);
+  assert.equal(adopt(s, 'bunny', 0, 'F'), null);
+  assert.equal(s.coins, 1000 - 10 - 30 - 80 - 130 - 180);
+});
+
+test('garden things need the garden first', () => {
+  const s = newState();
+  s.coins = 500;
+  assert.equal(buy(s, 'pool'), null);
+  assert.equal(s.coins, 500);
+  assert.ok(buy(s, 'garden'));
+  assert.ok(buy(s, 'pool'));
+});
+
+test('a plant needs water twice, never wilts, and can be picked once', () => {
+  const s = newState();
+  assert.ok(plant(s, 0, 'carrots'));
+  assert.equal(plant(s, 0, 'flower'), false, 'one plant at a time');
+  assert.equal(plant(s, 9, 'flower'), false);
+  grow(s, 99999);
+  assert.equal(s.plots[0].stage, 0, 'waits for water for as long as it takes');
+  for (const stage of [1, 2]) {
+    assert.ok(water(s, 0));
+    assert.equal(water(s, 0), false, 'already wet');
+    assert.deepEqual(grow(s, BAL.growSeconds - 1), []);
+    assert.deepEqual(grow(s, 2), [0]);
+    assert.equal(s.plots[0].stage, stage);
+  }
+  assert.ok(ready(s.plots[0]));
+  assert.equal(water(s, 0), false);
+  assert.equal(pickPlant(s, 0).seed.food, 'carrot');
+  assert.equal(s.coins, BAL.pickCoins);
+  assert.equal(pickPlant(s, 0), null);
+  assert.ok(plant(s, 0, 'berries'));
+});
+
+test('outfits are bought once, shared by every pet, one per place on the body', () => {
+  const s = newState();
+  const a = adopt(s, 'puppy', 0, 'A');
+  assert.equal(wear(s, a, 'crown'), false, 'not bought yet');
+  assert.equal(buyOutfit(s, 'crown'), null);
+  s.coins = 100;
+  assert.ok(buyOutfit(s, 'crown'));
+  assert.equal(buyOutfit(s, 'crown'), null);
+  buyOutfit(s, 'bow');
+  assert.equal(wear(s, a, 'crown'), true);
+  assert.equal(wear(s, a, 'bow'), true);
+  assert.equal(a.wear.head, 'bow');
+  assert.equal(wear(s, a, 'bow'), false);
+  assert.equal(a.wear.head, null);
+});
+
+test('tricks take a few tries, then are known for good; hard ones need friendship', () => {
+  const s = newState();
+  const p = adopt(s, 'puppy', 0, 'A');
+  assert.equal(practice(p, 'dance'), null);
+  for (let i = 1; i <= BAL.trickTries; i++) assert.equal(practice(p, 'sit').learned, i === BAL.trickTries);
+  assert.ok(knows(p, 'sit'));
+  assert.equal(practice(p, 'sit').learned, false);
+  p.friend = 999;
+  assert.equal(practice(p, 'dance').tries, 1);
+});
+
+// Exactly what version 0.1.0 wrote.
+const STAGE_1 = {
+  v: 1, coins: 17, nextId: 3, energy: 1, bestTreats: 21, restUntil: 0, owned: ['ball', 'bed', 'piano'],
+  pets: [
+    { id: 1, species: 'puppy', coat: 1, name: 'Biscuit', collar: '#ef5d7a', favorite: 'berry', foundFavorite: true, friend: 33, wish: 'bath', wishIn: 4, queue: ['play'], recent: ['food', 'cuddle'], cool: { food: 12 } },
+    { id: 2, species: 'bunny', coat: 2, name: 'Clover', collar: '#3fa7d6', favorite: 'carrot', foundFavorite: false, friend: 5, wish: null, wishIn: 9, queue: [], recent: [], cool: {} },
+  ],
+  settings: { sound: true, music: false, voice: true, sleepyMinutes: 20 },
+};
+
+test('a stage 1 save keeps everything and gains the new parts', () => {
+  const s = repair(JSON.parse(JSON.stringify(STAGE_1)));
+  for (const k of ['coins', 'nextId', 'bestTreats', 'owned', 'settings']) assert.deepEqual(s[k], STAGE_1[k], k);
+  STAGE_1.pets.forEach((old, i) => { for (const k of ['id', 'species', 'coat', 'name', 'collar', 'favorite', 'foundFavorite', 'friend', 'wish']) assert.deepEqual(s.pets[i][k], old[k], k); });
+  assert.deepEqual(s.clothes, []);
+  assert.equal(s.place, 'room');
+  assert.equal(s.plots.length, 3);
+  assert.deepEqual(s.pets[0].tricks, {});
+  assert.deepEqual(Object.keys(s.pets[0].wear), SLOTS);
+  s.coins = 100;
+  buyOutfit(s, 'cape'); wear(s, s.pets[0], 'cape'); buy(s, 'garden'); plant(s, 1, 'flower'); practice(s.pets[0], 'sit');
+  s.place = 'garden';
+  assert.deepEqual(repair(JSON.parse(JSON.stringify(s))), repair(s), 'a stage 2 save comes back the same');
+  const back = repair(JSON.parse(JSON.stringify(s)));
+  assert.equal(back.place, 'garden');
+  assert.equal(back.pets[0].wear.back, 'cape');
+  assert.equal(back.plots[1].seed, 'flower');
+  assert.equal(back.pets[0].tricks.sit, 1);
+});
+
+test('damaged new parts are put right', () => {
+  const raw = JSON.parse(JSON.stringify(STAGE_1));
+  Object.assign(raw, { place: 'garden', clothes: ['cape', 'sword'], plots: [{ seed: 'bomb' }, { seed: 'flower', stage: 7, wait: -4 }, null] });
+  raw.pets[0].wear = { head: 'cape', back: 'cape', face: 'glasses' };
+  raw.pets[0].tricks = { sit: 99, fly: 3, spin: 'x' };
+  const s = repair(raw);
+  assert.equal(s.place, 'room', 'no garden, so back in the room');
+  assert.deepEqual(s.clothes, ['cape']);
+  assert.deepEqual(s.pets[0].wear, { head: null, face: null, neck: null, back: 'cape' });
+  assert.deepEqual(s.pets[0].tricks, { sit: BAL.trickTries });
+  assert.equal(s.plots[0].seed, null);
+  assert.deepEqual(s.plots[1], { seed: 'flower', stage: 0, wait: 0, dry: true });
+});
+
+// A pretend browser store, to check that each child's game stays apart.
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+const saves = await import('../js/core/save.js');
+
+test('the old save becomes the first child, and children never touch each other', () => {
+  store.set('petopia-save', JSON.stringify(STAGE_1));
+  store.set('other-game', 'mine');
+  const one = saves.first();
+  assert.equal(saves.current(), 1);
+  assert.equal(one.pets[0].name, 'Biscuit');
+  assert.deepEqual(saves.players(), [1]);
+  saves.choose(2);
+  const two = saves.load();
+  assert.equal(two.pets.length, 0);
+  adopt(two, 'kitten', 0, 'Luna');
+  saves.save(two);
+  assert.deepEqual(saves.players(), [1, 2]);
+  assert.equal(saves.peek(1).pets[0].name, 'Biscuit');
+  assert.equal(saves.first().pets[0].name, 'Luna', 'opens with whoever played last');
+  saves.wipe();
+  assert.deepEqual(saves.players(), [1]);
+  assert.equal(saves.first().pets[0].name, 'Biscuit');
+  store.set('petopia-save', '{"v":1,"pets":[{"spec'); // cut off halfway
+  store.set('petopia-save-spare', JSON.stringify(STAGE_1));
+  assert.equal(saves.first().pets[0].name, 'Biscuit');
+  assert.ok([...store.keys()].every((k) => k.startsWith('petopia-') || k === 'other-game'));
+  assert.equal(store.get('other-game'), 'mine');
+});
+
+test('every id is unique and the prices make sense', () => {
+  const ids = [...ITEMS, ...OUTFITS, ...SEEDS].map((x) => x.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const x of [...ITEMS, ...OUTFITS]) assert.ok(x.price > 0 && x.say, x.id);
+  for (const i of ITEMS) assert.ok(!i.needs || ITEMS.some((o) => o.id === i.needs));
+  assert.ok(TRICKS.every((t) => t.hearts <= BAL.hearts.length));
+  assert.ok(Object.values(SPECIES).filter((s) => !s.later).length === 3);
 });
 
 test('treat game pays in range, then less until pets are cared for', () => {

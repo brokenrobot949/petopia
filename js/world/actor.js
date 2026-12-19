@@ -26,6 +26,7 @@ export class Actor {
     this.script = null;
     this.busy = false; // true while the child has asked for something, so it won't wander off
     this.using = null; // the thing it is in or on
+    this.going = null; // the thing it is on its way to
     this.den = null;   // walls that hide it while it is sunk inside something (see the box)
     this.exit = null;  // where it hops down to
     this.recent = [];
@@ -40,15 +41,17 @@ export class Actor {
     this.wantsTuck = false;
     this.strokeT = 0;
     this.petted = 0;   // how much stroking so far; short strokes add up
+    this.nudge = { x: 0, y: 0 }; // moves its wish bubble clear of the others
   }
 
   get look() { return { species: this.pet.species, coat: SPECIES[this.pet.species].coats[this.pet.coat] }; }
   get s() { return depthScale(this.y); }
   get voice() { return SPECIES[this.pet.species].sound; }
 
-  run(script, busy = false) {
+  run(script, busy = false, going = null) {
     this.script?.return?.();
     this.using = null;
+    this.going = going;
     this.lookAt = null;
     this.mouth = 0;
     this.spin = 0;
@@ -145,7 +148,7 @@ export class Actor {
     this.actT += dt;
     if (this.script) {
       const r = this.script.next(dt);
-      if (r.done && this.script) { this.script = null; this.busy = false; this.using = null; this.lookAt = null; }
+      if (r.done && this.script) { this.script = null; this.busy = false; this.using = this.going = null; this.lookAt = null; }
     }
     this.strokeT = Math.max(0, this.strokeT - dt);
     if (this.strokeT === 0) this.petted = Math.max(0, this.petted - dt * 45);
@@ -209,7 +212,7 @@ export class Actor {
     }
     ctx.translate(this.x, this.y - up);
     ctx.scale(s * this.dir, s);
-    drawPet(ctx, this.look, this.pose, { collar: this.pet.collar, dirt: this.dirt, foam: this.foam, blanket: this.blanket });
+    drawPet(ctx, this.look, this.pose, { collar: this.pet.collar, wear: this.act === 'sleep' ? { ...this.pet.wear, face: null } : this.pet.wear, t: this.world.t, dirt: this.dirt, foam: this.foam, blanket: this.blanket });
     ctx.restore();
   }
 }

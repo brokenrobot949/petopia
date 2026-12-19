@@ -146,7 +146,7 @@ export class Treats {
     ctx.save();
     ctx.translate(this.x, gy - (this.a.pet.species === 'bunny' ? Math.max(0, Math.sin(this.phase)) * 26 : 0));
     ctx.scale(1.05 * this.dir, 1.05);
-    drawPet(ctx, this.a.look, this.pose, { collar: this.a.pet.collar });
+    drawPet(ctx, this.a.look, this.pose, { collar: this.a.pet.collar, wear: this.a.pet.wear, t: this.t });
     ctx.restore();
 
     // Score and time left

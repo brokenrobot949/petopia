@@ -1,11 +1,16 @@
 // The rules of the game: wishes, coins, friendship, buying and adopting.
 // Nothing here draws, makes sound or reads the clock, so tools/test-rules.mjs can check it on its own.
 import { BAL } from '../../data/balance.js';
-import { ITEMS, FOODS } from '../../data/items.js';
+import { ITEMS, FOODS, SEEDS, PLOTS } from '../../data/items.js';
+import { OUTFITS, SLOTS } from '../../data/outfits.js';
+import { TRICKS } from '../../data/tricks.js';
 import { SPECIES, COLLARS } from '../../data/pets.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const WISHES = ['food', 'bath', 'play', 'cuddle', 'sleep'];
+
+const emptyPlot = () => ({ seed: null, stage: 0, dry: false, wait: 0 });
+const bare = () => Object.fromEntries(SLOTS.map((s) => [s, null]));
 
 export function newState() {
   return {
@@ -13,10 +18,14 @@ export function newState() {
     coins: 0,
     pets: [],
     owned: [],
+    clothes: [],       // outfits bought; any pet may wear them
+    place: 'room',     // room or garden
+    plots: Array.from({ length: PLOTS }, emptyPlot),
     nextId: 1,
     energy: BAL.treatEnergy,
     bestTreats: 0,
     restUntil: 0,
+    seen: 0,           // when the game was last saved, so the garden can grow in between
     settings: { sound: true, music: true, voice: true, sleepyMinutes: 0 },
   };
 }
@@ -45,6 +54,8 @@ export function adopt(state, species, coat, name, rng = Math.random) {
     queue: first ? ['food', 'bath', 'play', 'cuddle'] : [],
     recent: [],
     cool: {},
+    wear: bare(),
+    tricks: {},        // trick id: tries so far
   };
   state.pets.push(pet);
   return pet;
@@ -125,9 +136,86 @@ export function finishTreats(state, caught) {
 export function buy(state, id) {
   const item = ITEMS.find((i) => i.id === id);
   if (!item || state.owned.includes(id) || state.coins < item.price) return null;
+  if (item.needs && !state.owned.includes(item.needs)) return null;
   state.coins -= item.price;
   state.owned.push(id);
   return item;
+}
+
+// ---------- outfits ----------
+
+export function buyOutfit(state, id) {
+  const o = OUTFITS.find((x) => x.id === id);
+  if (!o || state.clothes.includes(id) || state.coins < o.price) return null;
+  state.coins -= o.price;
+  state.clothes.push(id);
+  return o;
+}
+
+// Put it on, or take it off if the pet is already wearing it. Returns true if it is now on.
+export function wear(state, pet, id) {
+  const o = OUTFITS.find((x) => x.id === id);
+  if (!o || !state.clothes.includes(id)) return false;
+  const on = pet.wear[o.slot] !== id;
+  pet.wear[o.slot] = on ? id : null;
+  return on;
+}
+
+// ---------- garden ----------
+// A plant: planted (stage 0), watered, sprout (1), watered, then ready to pick (2). Nothing ever wilts.
+
+export function plant(state, i, seed) {
+  const p = state.plots[i];
+  if (!p || p.seed || !SEEDS.some((s) => s.id === seed)) return false;
+  Object.assign(p, { seed, stage: 0, dry: true, wait: 0 });
+  return true;
+}
+
+export function water(state, i) {
+  const p = state.plots[i];
+  if (!p?.seed || !p.dry) return false;
+  p.dry = false;
+  p.wait = BAL.growSeconds;
+  return true;
+}
+
+export const ready = (p) => !!p.seed && p.stage === 2;
+
+// Let time pass in the garden. Returns the plants that just grew.
+export function grow(state, dt) {
+  const grown = [];
+  state.plots.forEach((p, i) => {
+    if (!p.seed || p.dry || p.stage === 2) return;
+    p.wait -= dt;
+    if (p.wait > 0) return;
+    p.wait = 0;
+    p.stage++;
+    p.dry = p.stage < 2;
+    grown.push(i);
+  });
+  return grown;
+}
+
+export function pickPlant(state, i) {
+  const p = state.plots[i];
+  if (!p || !ready(p)) return null;
+  const seed = SEEDS.find((s) => s.id === p.seed);
+  Object.assign(p, emptyPlot());
+  state.coins += BAL.pickCoins;
+  return { seed, coins: BAL.pickCoins };
+}
+
+// ---------- tricks ----------
+
+export const knows = (pet, id) => (pet.tricks[id] || 0) >= BAL.trickTries;
+
+// Try a trick once. Returns how far the pet has come, or null if it isn't friends enough yet.
+export function practice(pet, id) {
+  const t = TRICKS.find((x) => x.id === id);
+  if (!t || heartsOf(pet) < t.hearts) return null;
+  const knew = knows(pet, id);
+  if (!knew) pet.tricks[id] = (pet.tricks[id] || 0) + 1;
+  return { tries: pet.tricks[id], knew, learned: !knew && knows(pet, id) };
 }
 
 // Make any saved or restored data safe to play. Returns null if it isn't a PETopia save.
@@ -143,8 +231,18 @@ export function repair(raw) {
     bestTreats: num(raw.bestTreats, 0),
     restUntil: num(raw.restUntil, 0),
     owned: ITEMS.map((i) => i.id).filter((id) => Array.isArray(raw.owned) && raw.owned.includes(id)),
+    clothes: OUTFITS.map((o) => o.id).filter((id) => Array.isArray(raw.clothes) && raw.clothes.includes(id)),
+    seen: num(raw.seen, 0),
     settings: { ...base.settings, ...(raw.settings || {}) },
   };
+  if (raw.place === 'garden' && state.owned.includes('garden')) state.place = 'garden';
+  state.plots = state.plots.map((blank, i) => {
+    const p = Array.isArray(raw.plots) ? raw.plots[i] : null;
+    if (!p || !SEEDS.some((s) => s.id === p.seed)) return blank;
+    const stage = [0, 1, 2].includes(p.stage) ? p.stage : 0;
+    const wait = Math.min(BAL.growSeconds, num(p.wait, 0));
+    return { seed: p.seed, stage, wait, dry: stage < 2 && (!!p.dry || wait === 0) };
+  });
   for (const p of raw.pets.slice(0, BAL.adoptPrices.length)) {
     if (!p || !SPECIES[p.species]) continue;
     const id = num(p.id, state.nextId);
@@ -163,6 +261,8 @@ export function repair(raw) {
       queue: Array.isArray(p.queue) ? p.queue.filter((w) => WISHES.includes(w)) : [],
       recent: Array.isArray(p.recent) ? p.recent.filter((w) => WISHES.includes(w)).slice(-4) : [],
       cool: {},
+      wear: Object.fromEntries(SLOTS.map((s) => [s, OUTFITS.some((o) => o.slot === s && o.id === p.wear?.[s] && state.clothes.includes(o.id)) ? p.wear[s] : null])),
+      tricks: Object.fromEntries(TRICKS.filter((t) => num(p.tricks?.[t.id], 0) > 0).map((t) => [t.id, Math.min(BAL.trickTries, Math.floor(p.tricks[t.id]))])),
     });
   }
   return state;

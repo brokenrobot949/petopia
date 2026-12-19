@@ -1,7 +1,9 @@
 // Draws a pet from layered parts. The same body is shared by every species; ears, tail and face differ.
 // Origin is the ground right under the pet, facing right, about 250 units tall.
-// `p` is a pose (see js/world/poses.js); `fx` holds extras: dirt 0-1, foam [{x,y,r}], blanket color, collar.
+// `p` is a pose (see js/world/poses.js); `fx` holds extras: dirt 0-1, foam [{x,y,r}], blanket color, collar,
+// wear { head, face, neck, back } and t (time, for fluttering).
 import { TAU, shade, ell, ink, lerp } from './draw.js';
+import { OUTFIT_ART, wings } from './outfits.js';
 
 const LW = 4.5;
 
@@ -42,6 +44,30 @@ function tail(ctx, species, base, angle, c) {
   if (species === 'bunny') {
     ell(ctx, -8, 2, 23, 21);
     ink(ctx, c.soft, c.line, LW);
+  } else if (species === 'panda') {
+    ell(ctx, -6, 0, 19, 17);
+    ink(ctx, c.fur, c.line, LW);
+  } else if (species === 'fox') {
+    const brush = () => {
+      ctx.beginPath();
+      ctx.moveTo(8, -6);
+      ctx.bezierCurveTo(-30, -4, -44, -22, -46, -48);
+      ctx.bezierCurveTo(-48, -78, -42, -92, -34, -104);
+      ctx.bezierCurveTo(-6, -84, 6, -44, -8, -26);
+      ctx.quadraticCurveTo(0, -12, 12, 10);
+      ctx.closePath();
+    };
+    brush();
+    ink(ctx, c.fur, c.line, LW);
+    ctx.save();
+    brush();
+    ctx.clip();
+    ctx.beginPath();
+    ctx.moveTo(-60, -66);
+    for (const [x, y] of [[-44, -56], [-32, -70], [-20, -56], [-8, -70], [10, -60], [10, -120], [-60, -120]]) ctx.lineTo(x, y);
+    ctx.closePath();
+    ink(ctx, c.soft);
+    ctx.restore();
   } else {
     const w = species === 'kitten' ? 17 : 21;
     const path = () => {
@@ -68,7 +94,43 @@ function tail(ctx, species, base, angle, c) {
 }
 
 function earsBehind(ctx, species, c, e) {
-  if (species === 'kitten') {
+  if (species === 'panda') {
+    for (const side of [-1, 1]) {
+      ell(ctx, side * (54 + e * 8), -50 + e * 8, 25, 24);
+      ink(ctx, c.dark, c.line, LW);
+      ell(ctx, side * (54 + e * 8), -47 + e * 8, 12, 12);
+      ink(ctx, c.inner);
+    }
+  } else if (species === 'fox') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * 48, -38);
+      ctx.scale(side, 1);
+      ctx.rotate(0.2 + e * 0.6);
+      const ear = () => {
+        ctx.beginPath();
+        ctx.moveTo(-34, 12);
+        ctx.quadraticCurveTo(-16, -52, 8, -76);
+        ctx.quadraticCurveTo(34, -42, 33, 24);
+        ctx.closePath();
+      };
+      ear();
+      ink(ctx, c.fur, c.line, LW);
+      ctx.save();
+      ear();
+      ctx.clip();
+      ctx.fillStyle = c.dark;
+      ctx.fillRect(-40, -84, 90, 36);
+      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(-14, 8);
+      ctx.quadraticCurveTo(-4, -30, 9, -42);
+      ctx.quadraticCurveTo(21, -22, 22, 14);
+      ctx.closePath();
+      ink(ctx, c.inner);
+      ctx.restore();
+    }
+  } else if (species === 'kitten') {
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.translate(side * 47, -42);
@@ -178,8 +240,8 @@ function face(ctx, species, c, p) {
   }
 
   // Nose
-  if (species === 'puppy') {
-    ell(ctx, fx, 19, 14, 10.5); ink(ctx, c.nose);
+  if (species === 'puppy' || species === 'panda' || species === 'fox') {
+    ell(ctx, fx, 19, species === 'puppy' ? 14 : 11, species === 'puppy' ? 10.5 : 8); ink(ctx, c.nose);
     ell(ctx, fx - 4, 15.5, 5, 2.8); ink(ctx, 'rgba(255,255,255,0.5)');
   } else {
     ctx.beginPath();
@@ -213,7 +275,7 @@ function face(ctx, species, c, p) {
       ctx.beginPath();
       ctx.moveTo(ex - 13, ey + (up > 0 ? 0 : 5));
       ctx.quadraticCurveTo(ex, ey + up * 14, ex + 13, ey + (up > 0 ? 0 : 5));
-      ctx.strokeStyle = '#3a2a35';
+      ctx.strokeStyle = species === 'panda' ? '#fff3e6' : '#3a2a35'; // a panda's closed eyes sit on dark patches
       ctx.lineWidth = 5;
       ctx.stroke();
       continue;
@@ -222,7 +284,7 @@ function face(ctx, species, c, p) {
     ctx.save();
     ctx.translate(ex, ey);
     ctx.scale(1, open);
-    ell(ctx, 0, 0, 14, 18); ink(ctx, '#33242f');
+    ell(ctx, 0, 0, 14, 18); ink(ctx, '#33242f', species === 'panda' ? c.soft : null, 1.5);
     ell(ctx, lx, 8 + ly * 0.4, 9, 7); ink(ctx, 'rgba(150,100,120,0.45)');
     ell(ctx, -4.5 + lx, -6 + ly, 5.8, 6.6); ink(ctx, '#ffffff');
     ell(ctx, 5 + lx, 5 + ly, 2.8, 3); ink(ctx, '#ffffff');
@@ -233,7 +295,21 @@ function face(ctx, species, c, p) {
 function headMarks(ctx, species, c, p) {
   const fx = 9 * p.turn;
   ctx.fillStyle = c.dark;
-  if (species === 'puppy') {
+  if (species === 'panda') {
+    for (const s of [-1, 1]) { ell(ctx, fx + s * 37, 6, 25, 31, s * 0.45); ctx.fill(); }
+  } else if (species === 'fox') {
+    // White cheeks that meet under the nose
+    ctx.fillStyle = c.soft;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(fx, 8);
+      ctx.bezierCurveTo(fx + s * 20, 24, fx + s * 46, 22, fx + s * 96, -8);
+      ctx.lineTo(fx + s * 96, 90);
+      ctx.lineTo(fx, 90);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (species === 'puppy') {
     ctx.globalAlpha = 0.75;
     ell(ctx, fx + 38, -2, 29, 33, 0.2); ctx.fill();
     ctx.globalAlpha = 1;
@@ -269,22 +345,30 @@ const SMUDGES = [[-30, -22, 17, 10], [12, 8, 20, 12], [-44, 16, 12, 9], [34, -20
 export function drawPet(ctx, look, p, fx = {}) {
   const { species, coat: c } = look;
   const line = c.line;
+  const limb = c.limb || c.fur;
+  const pawColor = c.paw || c.soft;
+  const wear = fx.foam ? {} : fx.wear || {}; // nothing on in the bath
+  const t = fx.t || 0;
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.scale(p.sx, p.sy);
   if (p.spin) {
-    ctx.translate(0, -95);
+    ctx.translate(0, -p.pivot);
     ctx.rotate(p.spin);
-    ctx.translate(0, 95);
+    ctx.translate(0, p.pivot);
   }
   const cs = Math.cos(p.bodyRot);
   const sn = Math.sin(p.bodyRot);
   const at = (x, y) => [p.bodyX + x * cs - y * sn, p.bodyY + x * sn + y * cs];
   const hind = at(-36, 14);
   const front = at(40, 16);
-  const farFur = shade(c.fur, -0.14);
-  const farSoft = shade(c.soft, -0.12);
+  const farFur = shade(limb, -0.14);
+  const farSoft = shade(pawColor, -0.12);
+  // Run a drawing in the body's own space: middle of the body, leaning with it.
+  const onBody = (draw) => { ctx.save(); ctx.translate(p.bodyX, p.bodyY); ctx.rotate(p.bodyRot); draw(); ctx.restore(); };
+
+  if (wear.back === 'wings' && !fx.blanket) onBody(() => wings(ctx, t, true));
 
   leg(ctx, [front[0] + 12, front[1] - 4], p.ffx, p.ffy, 0, 'both', farFur, farSoft, line);
   leg(ctx, [hind[0] + 14, hind[1] - 4], p.hfx, p.hfy, 0, 'both', farFur, farSoft, line);
@@ -294,8 +378,8 @@ export function drawPet(ctx, look, p, fx = {}) {
   const body = () => ell(ctx, p.bodyX, p.bodyY, 72, p.bodyRy, p.bodyRot);
   body();
   ink(ctx, null, line, LW);
-  leg(ctx, front, p.fnx, p.fny, 0, 'line', c.fur, c.soft, line);
-  leg(ctx, hind, p.hnx, p.hny, haunch, 'line', c.fur, c.soft, line);
+  leg(ctx, front, p.fnx, p.fny, 0, 'line', limb, pawColor, line);
+  leg(ctx, hind, p.hnx, p.hny, haunch, 'line', limb, pawColor, line);
   body();
   ink(ctx, c.fur);
 
@@ -313,6 +397,9 @@ export function drawPet(ctx, look, p, fx = {}) {
   } else if (species === 'puppy') {
     ell(ctx, -38, -32, 34, 24, -0.2);
     ink(ctx, c.dark);
+  } else if (species === 'panda') {
+    ell(ctx, 48, -6, 26, 62, 0.1);
+    ink(ctx, c.dark);
   }
   if (fx.dirt > 0.02) {
     ctx.globalAlpha = Math.min(0.75, fx.dirt);
@@ -324,12 +411,14 @@ export function drawPet(ctx, look, p, fx = {}) {
 
   if (p.haunch > 0.3) {
     ell(ctx, hind[0], hind[1], haunch, haunch * 0.92);
-    ctx.strokeStyle = shade(c.fur, -0.2);
+    ctx.strokeStyle = shade(limb, -0.2);
     ctx.lineWidth = 3.5;
     ctx.stroke();
   }
-  leg(ctx, hind, p.hnx, p.hny, haunch, 'fill', c.fur, c.soft, line);
-  leg(ctx, front, p.fnx, p.fny, 0, 'fill', c.fur, c.soft, line);
+  leg(ctx, hind, p.hnx, p.hny, haunch, 'fill', limb, pawColor, line);
+  leg(ctx, front, p.fnx, p.fny, 0, 'fill', limb, pawColor, line);
+
+  if (wear.back && !fx.blanket) onBody(() => (wear.back === 'wings' ? wings(ctx, t, false) : OUTFIT_ART[wear.back](ctx, t)));
 
   if (fx.blanket) drawBlanket(ctx, p, fx.blanket);
 
@@ -337,7 +426,12 @@ export function drawPet(ctx, look, p, fx = {}) {
   ctx.rotate(p.headRot);
 
   // Collar and tag peek out under the chin.
-  if (fx.collar && !fx.blanket) {
+  if (wear.neck && !fx.blanket) {
+    ctx.save();
+    ctx.translate(-8, 50);
+    OUTFIT_ART[wear.neck](ctx, t, fx.collar);
+    ctx.restore();
+  } else if (fx.collar && !fx.blanket) {
     ctx.beginPath();
     ctx.ellipse(-8, 50, 42, 22, 0, 0.1, Math.PI - 0.1);
     ctx.strokeStyle = line;
@@ -366,7 +460,9 @@ export function drawPet(ctx, look, p, fx = {}) {
   }
   ctx.restore();
   face(ctx, species, c, p);
+  if (wear.face) { ctx.save(); ctx.translate(9 * p.turn, 2); OUTFIT_ART[wear.face](ctx, t); ctx.restore(); }
   earsFront(ctx, species, c, p.ear);
+  if (wear.head) { ctx.save(); ctx.translate(4 * p.turn, -58); OUTFIT_ART[wear.head](ctx, t); ctx.restore(); }
   ctx.restore();
 
   if (fx.foam) {

@@ -2,6 +2,7 @@
 // Each script is a little story told in steps: walk here, sit, look, hop. a = the pet, w = the room.
 import { rand, pick, clamp, TAU } from '../art/draw.js';
 import { PIANO_KEYS } from '../art/things.js';
+import { USE_GARDEN } from './garden.js';
 import * as sound from '../audio/sound.js';
 
 // ---------- using things ----------
@@ -187,6 +188,8 @@ export const USE = {
   *ball(a, w) {
     yield* fetch(a, w);
   },
+
+  ...USE_GARDEN,
 };
 
 function* slide(a, z, sec) {
@@ -236,7 +239,7 @@ export function* fetch(a, w, onDone = null) {
 // ---------- moods ----------
 
 export function* wander(a, w) {
-  yield* a.walkTo(rand(-1, 1) * w.reach * 0.9, rand(615, 738));
+  yield* a.walkTo(rand(-1, 1) * w.reach * 0.9, rand(w.front, 738));
   yield* a.hold(pick(['sit', 'stand', 'watch', 'lie']), rand(1.2, 2.8));
 }
 
@@ -310,6 +313,8 @@ function* tag(a, other) {
   yield* a.hold('joy', 0.8);
 }
 
+const PLAIN = new Set(['window', 'plant', 'water', 'rug', 'tree']);
+
 // Pick the next thing to do when nobody is asking for anything.
 export function nextIdle(a, w) {
   const options = [];
@@ -318,8 +323,7 @@ export function nextIdle(a, w) {
   for (const id of Object.keys(USE)) {
     if (id === 'lamp' || !w.has(id) || w.inUse(id, a)) continue;
     if (id === 'ball' && (w.ball.held || w.ball.carrier)) continue;
-    const base = id === 'window' || id === 'plant' || id === 'water' || id === 'rug' ? 1 : 1.7;
-    add(id, base, () => a.run(USE[id](a, w, w.things[id])));
+    add(id, id.startsWith('plot') ? 0.4 : PLAIN.has(id) ? 1 : 1.7, () => a.run(USE[id](a, w, w.things[id]), false, id));
   }
   if (w.fly) add('butterfly', 5, () => a.run(chaseButterfly(a, w)));
   if (a.pet.wish) add('ask', 4, () => a.run(ask(a, w)));
