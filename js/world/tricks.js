@@ -3,6 +3,7 @@
 import { TAU, rand, ell, ink, star, lerp, clamp } from '../art/draw.js';
 import { TRICKS } from '../../data/tricks.js';
 import { BAL } from '../../data/balance.js';
+import { LINES, PET_LINES, learned } from '../../data/lines.js';
 import { practice, knows } from '../core/rules.js';
 import * as sound from '../audio/sound.js';
 
@@ -18,7 +19,6 @@ const PATHS = {
 };
 const NEAR = 74;
 
-export const trickName = (id) => TRICKS.find((t) => t.id === id).name;
 
 // ---------- doing a trick ----------
 
@@ -113,7 +113,7 @@ function finish(a, w, id) {
     sound.play('cheer');
     for (let i = 0; i < 60; i++) w.particle('confetti', rand(-0.5, 0.5) * w.view.w, w.view.y0 - rand(0, 260), { vx: rand(-40, 40), vy: rand(120, 240), g: 40, rot: rand(0, 6), vr: rand(-6, 6), hue: i % 5, life: rand(2.6, 3.8) });
     for (const o of w.actors) if (o !== a && w.free(o) && !o.using) o.run(clap(o, a));
-    w.say('What a show! Hooray!');
+    w.say(LINES.show);
   }
   w.reward(a, 'play');
 }
@@ -132,7 +132,7 @@ export function startTrick(w, a, id) {
   if (knows(a.pet, id)) { a.run(perform(a, w, id), true); return; }
   a.run(lesson(a, w, id), true);
   w.lesson = { a, id, script: a.script, at: 0, ready: false, quiet: 0, hand: 0 };
-  w.say(id === 'paw' ? `High five! Tap ${a.pet.name}’s paw.` : `Follow the stars to teach ${a.pet.name}.`);
+  w.say(id === 'paw' ? PET_LINES.highFive : PET_LINES.stars, { name: a.pet.name });
 }
 
 function* lesson(a, w, id) {
@@ -153,13 +153,13 @@ function* lesson(a, w, id) {
     yield* DO[id](a, w);
     sound.play('fanfare');
     w.burst('star', a, 16);
-    w.say(`${a.pet.name} learned ${id === 'paw' ? 'high five' : `to ${trickName(id).toLowerCase()}`}!`);
+    w.say(learned(TRICKS.find((t) => t.id === id)), { name: a.pet.name });
     finish(a, w, id);
   } else {
     yield* fumble(a, id, r.tries);
     sound.play('heart');
     w.burst('heart', a, 4);
-    w.say(r.tries === 1 ? 'Good try! Once more.' : 'Nearly! One more time.');
+    w.say(r.tries === 1 ? LINES.goodTry : LINES.nearly);
     w.game.changed();
   }
   w.ui.trickDone();

@@ -1,8 +1,10 @@
 // All sounds are made in code (no audio files): pet voices, effects, a soft music box and a lullaby.
+// The one exception is the spoken words, which voice.js hands over as recordings.
 // Tablets only allow sound after the first tap, so start() is called by the Play button.
 let ac = null;
 let out = null;
 let musicGain = null;
+let comp = null;
 let noiseBuf = null;
 const on = { sound: true, music: true };
 
@@ -11,7 +13,7 @@ export function start() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ac = new AC();
-    const comp = ac.createDynamicsCompressor();
+    comp = ac.createDynamicsCompressor();
     comp.connect(ac.destination);
     out = ac.createGain();
     out.gain.value = 0.8;
@@ -131,6 +133,34 @@ export function note(i) {
   if (!ac || !on.sound || ac.state !== 'running') return;
   tone(SCALE[i % 8], 0.6, { type: 'triangle', vol: 0.2 });
   tone(SCALE[i % 8] * 2, 0.3, { vol: 0.05 });
+}
+
+// ---------- spoken words ----------
+let talking = [];
+
+// Turns one recording into something that can be played. (Older tablets need the long form.)
+export const decode = (bytes) => new Promise((ok, no) => { if (ac) ac.decodeAudioData(bytes, ok, no); else no(); });
+
+// Plays recordings one after another. False if sound can't play yet.
+export function talk(clips) {
+  if (!ac) return false;
+  resume();
+  hush();
+  let at = ac.currentTime + 0.02;
+  talking = clips.map((buffer) => {
+    const s = ac.createBufferSource();
+    s.buffer = buffer;
+    s.connect(comp);
+    s.start(at);
+    at += buffer.duration;
+    return s;
+  });
+  return true;
+}
+
+export function hush() {
+  for (const s of talking) s.stop();
+  talking = [];
 }
 
 // ---------- music ----------

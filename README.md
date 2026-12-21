@@ -10,3 +10,5 @@ Made for a tablet held sideways. No ads, no purchases, no accounts, no links out
 - **Grown-ups:** press and hold the small gear for sound, a sleepy-time timer, names and backups.
 - **Brothers and sisters:** each child gets their own pets and coins, up to four children on one tablet.
 - **Saving:** automatic, on the tablet only.
+
+The spoken voice was made with [Kokoro](https://github.com/hexgrad/kokoro) (Apache 2.0).

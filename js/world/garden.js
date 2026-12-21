@@ -3,6 +3,7 @@ import { rand, clamp, lerp } from '../art/draw.js';
 import { slidePath, SWING, APPLES } from '../art/garden.js';
 import { plant, water, pickPlant, ready } from '../core/rules.js';
 import { BAL } from '../../data/balance.js';
+import { LINES, picked } from '../../data/lines.js';
 import * as sound from '../audio/sound.js';
 
 const splash = (w, x, y, n) => {
@@ -160,7 +161,7 @@ export function tapPlot(w, i) {
   }
   th.wig = 1;
   sound.play('rustle');
-  w.say('It is growing!');
+  w.say(LINES.growing);
 }
 
 export function plantSeed(w, i, seed) {
@@ -168,7 +169,7 @@ export function plantSeed(w, i, seed) {
   const th = w.things[`plot${i}`];
   th.size = 0.2;
   send(w, th, digAt);
-  w.say('Tap it to give it water.');
+  w.say(LINES.water);
   w.game.changed();
 }
 
@@ -215,10 +216,10 @@ function pickUp(w, i, th) {
   for (let n = 0; n < 8; n++) w.particle('star', th.x + rand(-40, 40), th.y - rand(60, 120), { vx: rand(-120, 120), vy: rand(-240, -90), g: 260, vr: rand(-3, 3), life: 1 });
   th.size = 0.2;
   if (got.seed.food) {
-    w.say(`Yum! A ${got.seed.name.toLowerCase()}!`);
+    w.say(picked(got.seed));
     w.tossFood(got.seed.food, th.x, th.y - 110);
   } else {
-    w.say('What a pretty flower!');
+    w.say(LINES.flower);
     w.releaseButterfly(th.x, th.y - 130);
     send(w, th, smellFlower);
   }
@@ -230,7 +231,7 @@ export function shakeTree(w, th) {
   th.wig = 1;
   sound.play('rustle');
   const ripe = APPLES.map((_, n) => n).filter((n) => th.fruit[n] >= 1);
-  if (!ripe.length) { w.say('The apples are still growing.'); return; }
+  if (!ripe.length) { w.say(LINES.apples); return; }
   const i = ripe[Math.floor(Math.random() * ripe.length)];
   th.fruit[i] = 0;
   const [x, y] = APPLES[i];

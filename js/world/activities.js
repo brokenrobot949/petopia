@@ -1,10 +1,10 @@
 // The care activities the child starts: feeding, bath time, bubbles, the ball and bedtime.
 import { rand, clamp } from '../art/draw.js';
 import { FOODS } from '../../data/items.js';
+import { LINES, PET_LINES, foundFavorite } from '../../data/lines.js';
 import { fetch } from './behaviors.js';
 import * as sound from '../audio/sound.js';
 
-const foodName = (id) => FOODS.find((f) => f.id === id).many;
 const BLANKETS = ['#8fb8ff', '#ffb0c4', '#b9e08f', '#ffd98a', '#cdb6ff'];
 const RUG_SPOTS = [[-245, 686], [245, 690], [-22, 738], [-30, 626], [-480, 740]]; // where pets without a bed lie down
 
@@ -53,7 +53,7 @@ function* munch(a, w, food) {
   sound.play('munch');
   for (let i = 0; i < 4; i++) { w.burst('crumb', a, 3); yield* a.wait(0.24); }
   const r = w.reward(a, 'food', { food });
-  if (r.discovered) w.say(`${a.pet.name} loves ${foodName(food)}! It's a favorite!`);
+  if (r.discovered) w.say(foundFavorite(FOODS.find((f) => f.id === food)), { name: a.pet.name });
   if (r.favorite) { w.burst('star', a, 10); sound.play('heart'); }
   yield* a.hold('joy', r.favorite ? 1.8 : 1);
 }
@@ -70,7 +70,7 @@ export function startBath(w, a) {
   a.run(bathTime(a, w), true);
   // Everyone else sits down to watch.
   w.actors.filter((o) => o !== a).forEach((o, i) => o.run(watchBath(o, w, (i % 2 ? 1 : -1) * (i < 2 ? 360 : 490), i < 2 ? 690 : 640), true));
-  w.say(`Bath time, ${a.pet.name}!`);
+  w.say(PET_LINES.inBath, { name: a.pet.name });
 }
 
 function* watchBath(o, w, x, y) {
@@ -91,14 +91,14 @@ function* bathTime(a, w) {
   for (let i = 0; i < 22; i++) w.particle('drop', rand(-120, 120), tub.y - 110, { vx: rand(-200, 200), vy: rand(-420, -160), g: 900 });
   a.setAct('sit');
   b.phase = 'scrub';
-  w.say('Rub the bubbles on!');
+  w.say(LINES.rubBubbles);
   let idle = 0;
   while (b.progress < 1) {
     const dt = yield;
     // Nobody scrubbing? Remind once or twice, then let the bubbles do the work.
     const was = idle;
     idle = b.scrubT > 0 ? 0 : idle + dt;
-    if (Math.floor(was / 14) < Math.floor(idle / 14) && idle < 40) w.say('Rub the bubbles on!');
+    if (Math.floor(was / 14) < Math.floor(idle / 14) && idle < 40) w.say(LINES.rubBubbles);
     if (idle > 42) b.progress += dt / 5;
     b.scrubT = Math.max(0, b.scrubT - dt);
     a.setAct(b.scrubT > 0 ? 'cuddle' : 'sit');
@@ -152,7 +152,7 @@ export function startBubbles(w, a) {
   w.soapParty = { a, left: 16, next: 0.1, popped: 0 };
   a.run(popBubbles(a, w), true);
   w.actors.filter((o) => o !== a && !o.busy).forEach((o) => o.run(popBubbles(o, w)));
-  w.say('Pop the bubbles!');
+  w.say(LINES.popBubbles);
 }
 
 function* popBubbles(a, w) {
@@ -199,7 +199,7 @@ export function startSleep(w, first) {
     bed = false;
     a.run(sleepy(a, w, spot, BLANKETS[i % BLANKETS.length]), true);
   });
-  w.say('Sleepy time. Tuck them in!');
+  w.say(LINES.tuck);
 }
 
 function* sleepy(a, w, spot, color) {
@@ -275,7 +275,7 @@ export function wakeUp(w) {
   w.mode = 'free';
   sound.setTune('day');
   sound.play('bird');
-  w.say('Good morning!');
+  w.say(LINES.goodMorning);
 }
 
 // ---------- in and out of the garden, and photos ----------

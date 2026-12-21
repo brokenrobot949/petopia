@@ -1,0 +1,94 @@
+// Every word the game says out loud, apart from the lines that sit next to each thing in items.js and outfits.js.
+// Each line here is also a recording in assets/voice/heart.bin. After changing one, record again with
+// tools/record-voice.mjs (tools/test-rules.mjs checks that nothing is missing).
+// A pet's name is always said first, on its own: "Luna!" then "Time for a snack!". A name that a child typed has no
+// recording, so it shows in the caption and only the line is spoken.
+import { ITEMS, FOODS, SEEDS } from './items.js';
+import { OUTFITS } from './outfits.js';
+import { TRICKS } from './tricks.js';
+import { SPECIES, NAMES } from './pets.js';
+
+export const LINES = {
+  welcome: 'Welcome back! The pets missed you.',
+  sleeping: 'Hush now. The pets are sleeping.',
+  bedtime: 'The pets are getting sleepy. Time for bed!',
+  goodNight: 'Good night, pets. See you soon!',
+  goodMorning: 'Good morning!',
+  tuck: 'Sleepy time. Tuck them in!',
+  outside: 'Let’s go outside!',
+  inside: 'Let’s go inside!',
+
+  whichPet: 'Who would you like to take home?',
+  whatName: 'What is their name?',
+  gardenFirst: 'You need a garden first.',
+
+  rubBubbles: 'Rub the bubbles on!',
+  popBubbles: 'Pop the bubbles!',
+  catchTreats: 'Catch the treats!',
+  bestEver: 'Your best ever!',
+  plant: 'What shall we plant?',
+  water: 'Tap it to give it water.',
+  growing: 'It is growing!',
+  flower: 'What a pretty flower!',
+  apples: 'The apples are still growing.',
+  show: 'What a show! Hooray!',
+  goodTry: 'Good try! Once more.',
+  nearly: 'Nearly! One more time.',
+
+  smile: 'Photo time! Everybody smile!',
+  photo: 'What a lovely photo!',
+  albumFull: 'The album is full. You can take some photos out.',
+  noPhotos: 'No photos yet. Tap the camera to take one!',
+  binPhoto: 'Throw this photo away? Tap again for yes.',
+};
+
+// Said straight after a pet's name.
+export const PET_LINES = {
+  food: 'Time for a snack!',
+  bath: 'All muddy! Time for a bath!',
+  play: 'Time to play!',
+  cuddle: 'Time for a cuddle!',
+  sleep: 'Time for a nap!',
+
+  home: 'Welcome home!',
+  inBath: 'Bath time!',
+  rub: 'Rub softly to give a cuddle.',
+  closer: 'You are even better friends now!',
+  lovely: 'Looking lovely!',
+  secretFood: 'What is the favorite food? Can you find it?',
+  trick: 'Let’s do a trick!',
+  stars: 'Follow the stars!',
+  highFive: 'High five! Tap the paw.',
+};
+
+// Numbers are recorded one by one, up to these. Past that the caption still shows the exact number.
+const MOST = { coins: 100, need: 100, caught: 60 };
+const counted = (n, most, text, beyond) => (n > most ? { text, say: beyond } : text);
+const LOTS = { coins: 'Wow! You have more than 100 coins!', need: 'You need lots more coins.', caught: 'Wow! So many treats!' };
+
+export const coins = (n) => counted(n, MOST.coins, n === 0 ? 'No coins yet.' : n === 1 ? 'You have 1 coin.' : `You have ${n} coins.`, LOTS.coins);
+export const need = (n) => counted(n, MOST.need, n === 1 ? 'You need 1 more coin.' : `You need ${n} more coins.`, LOTS.need);
+export const caught = (n) => counted(n, MOST.caught, n === 0 ? 'What a fun game!' : n === 1 ? 'You caught 1 treat!' : `You caught ${n} treats!`, LOTS.caught);
+
+const big = (s) => s[0].toUpperCase() + s.slice(1);
+export const kind = (species) => `A ${species.name.toLowerCase()}!`;
+export const picked = (seed) => `Yum! A ${seed.name.toLowerCase()}!`;
+export const favorite = (food) => `Favorite food? ${big(food.many)}!`;
+export const foundFavorite = (food) => `You found the favorite! ${big(food.many)}!`;
+export const learned = (trick) => (trick.id === 'paw' ? 'You learned high five!' : `You learned to ${trick.name.toLowerCase()}!`);
+export const needsHearts = (n) => `That trick needs ${n} ${n === 1 ? 'heart' : 'hearts'}. Play together more!`;
+
+// The full list to record.
+export function spoken() {
+  const upTo = (line, n, from = 0) => Array.from({ length: n - from + 1 }, (_, i) => line(i + from));
+  return [...new Set([
+    ...NAMES.map((n) => `${n}!`),
+    ...Object.values(LINES), ...Object.values(PET_LINES),
+    ...[...ITEMS, ...OUTFITS].map((x) => x.say),
+    ...Object.values(SPECIES).map(kind),
+    ...SEEDS.filter((s) => s.food).map(picked),
+    ...FOODS.map(favorite), ...FOODS.map(foundFavorite),
+    ...TRICKS.map(learned), ...[...new Set(TRICKS.map((t) => t.hearts))].filter(Boolean).map(needsHearts),
+    ...upTo(coins, MOST.coins), ...upTo(need, MOST.need, 1), ...upTo(caught, MOST.caught), ...Object.values(LOTS),
+  ])];
+}

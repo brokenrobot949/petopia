@@ -4,20 +4,13 @@ import { UI } from './ui/ui.js';
 import { newState, tick, grow } from './core/rules.js';
 import { PLAYERS, players, peek, current, choose, first, load, save, keep } from './core/save.js';
 import { BAL } from '../data/balance.js';
+import { LINES, PET_LINES } from '../data/lines.js';
 import { sleepNow } from './world/activities.js';
 import { sparkleGrown } from './world/garden.js';
 import * as sound from './audio/sound.js';
 import * as voice from './audio/voice.js';
 
 const $ = (id) => document.getElementById(id);
-
-const WISH_LINES = {
-  food: (n) => `${n} is hungry!`,
-  bath: (n) => `${n} is muddy. Bath time!`,
-  play: (n) => `${n} wants to play!`,
-  cuddle: (n) => `${n} wants a cuddle.`,
-  sleep: (n) => `${n} is sleepy.`,
-};
 
 // The garden keeps growing while the game is closed.
 const open = (state) => {
@@ -84,7 +77,7 @@ const game = {
   rest() {
     sleepNow(this.world);
     this.ui.showTray('none');
-    voice.say('Shh. The pets are sleeping.');
+    voice.say(LINES.sleeping);
   },
 
   endRest() {
@@ -108,7 +101,7 @@ const game = {
       if (limit && this.played > limit && !this.bedtime && !world.soapParty) {
         this.bedtime = true;
         for (const p of state.pets) p.wish = 'sleep';
-        voice.say('The pets are getting sleepy. Time for bed!');
+        voice.say(LINES.bedtime);
         this.changed();
       }
       if (this.bedtime) {
@@ -117,7 +110,7 @@ const game = {
         for (const pet of tick(state, dt)) {
           const a = world.actorOf(pet);
           sound.play(a.voice);
-          voice.say(WISH_LINES[pet.wish](pet.name));
+          voice.say(PET_LINES[pet.wish], { name: pet.name });
           this.changed();
         }
       }
@@ -125,7 +118,7 @@ const game = {
     if (this.bedtime && world.allAsleep() && !state.restUntil) {
       state.restUntil = Date.now() + BAL.restMinutes * 60000;
       ui.showTray('none');
-      voice.say('Good night, pets. See you soon!');
+      voice.say(LINES.goodNight);
       this.changed();
     }
     if (state.restUntil && state.restUntil < Date.now()) this.endRest();
@@ -192,7 +185,7 @@ const begin = (n = current()) => {
   $('start').hidden = true;
   if (game.state.pets.length) {
     game.begin();
-    if (!(game.state.restUntil > Date.now())) voice.say('Welcome back! The pets missed you.');
+    if (!(game.state.restUntil > Date.now())) voice.say(LINES.welcome);
   } else game.ui.openAdopt(true);
 };
 startBtn.addEventListener('pointerup', () => begin());

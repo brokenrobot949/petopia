@@ -8,7 +8,8 @@ import { BAL } from '../data/balance.js';
 import { ITEMS, FOODS, SEEDS } from '../data/items.js';
 import { OUTFITS, SLOTS } from '../data/outfits.js';
 import { TRICKS } from '../data/tricks.js';
-import { SPECIES } from '../data/pets.js';
+import { SPECIES, NAMES } from '../data/pets.js';
+import * as lines from '../data/lines.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const seeded = (s) => () => ((s = Math.imul(s ^ (s >>> 15), s | 1) + 0x6d2b79f5) >>> 0) / 4294967296;
@@ -268,6 +269,32 @@ test('pace: first item in minutes, second pet in the first session, shop lasts f
   console.log(`    first item ${avg('item').toFixed(1)} min, second pet ${avg('pet').toFixed(1)} min, whole shop ${avg('all').toFixed(1)} min`);
   assert.ok(avg('item') < 3.5, 'first item too slow');
   assert.ok(avg('pet') > 5 && avg('pet') < 14, 'second pet outside a first session');
+});
+
+test('everything the game says has a recording', () => {
+  const buf = readFileSync(join(root, 'assets/voice/heart.bin'));
+  const size = buf.readUInt32LE(0);
+  const list = JSON.parse(buf.subarray(4, 4 + size).toString('utf8'));
+  const said = lines.spoken();
+  assert.deepEqual(Object.keys(list).sort(), said.map((l) => l.toLowerCase()).sort(), 'data/lines.js has changed: run tools/record-voice.mjs');
+  let at = 0;
+  for (const [line, [a, b]] of Object.entries(list)) { assert.ok(a === at && b - a > 1000, line); at = b; }
+  assert.equal(4 + size + at, buf.length, 'the recordings are complete');
+  // Any number of coins or treats has something to say.
+  const aloud = (p) => p.say || p;
+  for (const f of [lines.coins, lines.need, lines.caught]) for (let i = f === lines.need ? 1 : 0; i < 2000; i++) assert.ok(said.includes(aloud(f(i))), `${f.name} ${i}`);
+  assert.equal(lines.coins(250).text, 'You have 250 coins.');
+  assert.ok(NAMES.every((n) => list[`${n}!`.toLowerCase()]));
+});
+
+test('the game only asks for lines that exist', () => {
+  const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+  for (const f of walk(join(root, 'js'))) {
+    const code = readFileSync(f, 'utf8');
+    for (const [, group, key] of code.matchAll(/\b(PET_LINES|LINES)\.(\w+)/g)) assert.ok(lines[group][key], `${relative(root, f)}: ${group}.${key}`);
+    for (const line of code.split('\n')) if (/\bsay\(['"`]/.test(line)) assert.ok(line.includes('quiet: true'), `${relative(root, f)} says something that is not in data/lines.js`);
+  }
+  for (const wish of ['food', 'bath', 'play', 'cuddle', 'sleep']) assert.ok(lines.PET_LINES[wish], wish);
 });
 
 test('every shipped file is in the offline list, and every listed file exists', () => {

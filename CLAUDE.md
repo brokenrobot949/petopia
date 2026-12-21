@@ -13,13 +13,17 @@ short tablet test checklist. Never ask Rob to edit code.
 - Landscape tablet first (1180x820 and 1024x768). Main buttons about 2 cm. Tap, drag and rub only.
 - Almost no reading: every action has a picture, and prompts are spoken and captioned.
 - Never: death, pets running away, streaks, ads, real money, chat, outside links, or a way to lose.
-- All art and sound is made in code. No third-party assets without asking Rob.
+- All art and sound is made in code. No third-party assets without asking Rob. The one exception, chosen by Rob, is the
+  spoken voice: recordings made with Kokoro (free, Apache 2.0), voice "Heart".
 - Never break an existing save. `repair()` in js/core/rules.js must accept every older save.
 - Saves and caches start with `petopia-`, because all of Rob's games share one web address.
 
 ## Where things are
 - data/balance.js: every number that sets the pace. data/items.js (things, seeds), data/pets.js, data/outfits.js,
-  data/tricks.js: content.
+  data/tricks.js: content. data/lines.js: everything else the game says.
+- js/audio/voice.js plays the recordings in assets/voice/heart.bin. After changing any spoken words, pet names, items,
+  outfits or tricks, run tools/record-voice.mjs (its first lines say how). Use --sounds first to check pronunciation, and --audition for
+  new names and other very short lines, which Kokoro mumbles.
 - js/core/rules.js: wishes, coins, friendship, plants, tricks. No drawing, sound or clock, so it can be tested alone.
 - js/core/save.js: one save per child (1 to 4). Child 1 keeps the stage 1 save name. js/core/photos.js: the album (IndexedDB).
 - js/art: drawings. js/world/poses.js: body positions. js/world/behaviors.js: what pets do with each thing.
@@ -32,6 +36,7 @@ short tablet test checklist. Never ask Rob to edit code.
 1. data/items.js: name, price, spoken line. 2. js/art/things.js: the drawing. 3. js/world/behaviors.js `USE`:
 what a pet does with it (js/world/garden.js `USE_GARDEN` for garden things). Every item must give pets something to do.
 If only one pet fits, add it to `SOLO` in js/world/world.js.
+4. Record its spoken line (tools/record-voice.mjs).
 Outfits: data/outfits.js and js/art/outfits.js. Tricks: data/tricks.js, plus `DO` and `PATHS` in js/world/tricks.js.
 
 ## Before every release
@@ -43,4 +48,4 @@ Outfits: data/outfits.js and js/art/outfits.js. Tricks: data/tricks.js, plus `DO
 ## Status
 Stage 1 (0.1.0): one room, puppy/kitten/bunny, feed/bath/play/sleep/cuddle, treat game, 8 shop items, up to 3 pets.
 Stage 2 (0.2.0): garden with planters and 4 toys, 12 outfits, 6 tricks, fox and panda, up to 5 pets, a game per child,
-photo album. Later, after watching children play: farm, pond, forest, vet.
+photo album. 0.2.1: a natural recorded voice instead of the tablet's own. Later, after watching children play: farm, pond, forest, vet.

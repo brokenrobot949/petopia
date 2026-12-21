@@ -12,6 +12,7 @@ const FILES = [
   'css/main.css',
   'data/balance.js',
   'data/items.js',
+  'data/lines.js',
   'data/outfits.js',
   'data/pets.js',
   'data/tricks.js',
@@ -38,6 +39,7 @@ const FILES = [
   'js/world/world.js',
   'assets/icons/icon-192.png',
   'assets/icons/icon-512.png',
+  'assets/voice/heart.bin',
 ];
 
 self.addEventListener('install', (event) => {

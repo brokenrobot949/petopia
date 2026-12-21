@@ -6,6 +6,7 @@ import { drawGardenBase, drawSky, drawStars } from '../art/garden.js';
 import { drawIcon } from '../art/icons.js';
 import { care } from '../core/rules.js';
 import { ITEMS } from '../../data/items.js';
+import { LINES, PET_LINES } from '../../data/lines.js';
 import { Actor } from './actor.js';
 import { USE, nextIdle, hello } from './behaviors.js';
 import * as act from './activities.js';
@@ -198,7 +199,7 @@ export class World {
     this.actors.forEach((a, i) => a.run(act.leave(a, out, i), true));
     this.ui.showTray('none');
     sound.play('click');
-    this.say(place === 'garden' ? 'Let’s go outside!' : 'Let’s go inside!');
+    this.say(place === 'garden' ? LINES.outside : LINES.inside);
   }
 
   setPlace(place) {
@@ -264,7 +265,7 @@ export class World {
     if (r.heartUp) {
       sound.play('fanfare');
       this.burst('star', a, 14);
-      this.say(`${a.pet.name} loves you more and more!`);
+      this.say(PET_LINES.closer, { name: a.pet.name });
     } else if (r.wish) sound.play('heart');
     this.game.changed();
     return r;
@@ -848,7 +849,7 @@ export class World {
       a.run(act.smile(a, this, x, n > 3 && i % 2 ? 662 : 736), true);
     });
     document.body.classList.add('posing');
-    this.say('Photo time! Everybody smile!');
+    this.say(LINES.smile);
   }
 
   updatePhoto(dt) {

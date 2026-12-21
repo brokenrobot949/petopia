@@ -7,6 +7,7 @@ import { OUTFITS } from '../../data/outfits.js';
 import { TRICKS } from '../../data/tricks.js';
 import { SPECIES, COLLARS, NAMES } from '../../data/pets.js';
 import { BAL } from '../../data/balance.js';
+import { LINES, PET_LINES, coins, need as needCoins, caught as treatsCaught, kind as petKind, favorite, needsHearts } from '../../data/lines.js';
 import { adoptPrice, adopt, buy, buyOutfit, wear, knows, heartsOf, finishTreats } from '../core/rules.js';
 import { backupFile, readBackup, save, wipe, current, players, peek } from '../core/save.js';
 import * as photos from '../core/photos.js';
@@ -78,7 +79,7 @@ export class UI {
 
     this.coins = $('coins');
     this.coins.append(pic('coin', 60), (this.count = el('b', '', '0')));
-    onTap(this.coins, () => this.say(this.game.state.coins === 1 ? 'You have 1 coin.' : `You have ${this.game.state.coins} coins.`));
+    onTap(this.coins, () => this.say(coins(this.game.state.coins)));
     $('corner').append(button('shop', 'Shop', () => this.openShop()), button('pets', 'Pets', () => this.openPets()),
       (this.placeBtn = el('div')), button('camera', 'Photo', () => this.world.startPhoto()));
     this.setupGear();
@@ -155,7 +156,7 @@ export class UI {
       add(button('bubbles', 'Bubbles', () => { if (!w.soapParty) w.startBubbles(); this.showTray('main'); }));
       add(button('treats', 'Treats', () => this.startTreats()));
       if (w.ball) add(button('ball', 'Ball', () => { this.showTray('main'); this.tossBall(); }));
-      add(button('tricks', 'Tricks', () => { this.student = w.helper('play'); this.showTray('tricks'); this.say(`What can ${this.student.pet.name} do?`); }));
+      add(button('tricks', 'Tricks', () => { this.student = w.helper('play'); this.showTray('tricks'); this.say(PET_LINES.trick, { name: this.student.pet.name }); }));
     } else if (name === 'tricks') {
       back();
       if (!w.actors.includes(this.student)) this.student = w.helper('play');
@@ -174,7 +175,7 @@ export class UI {
     this.plot = i;
     this.world.things[`plot${i}`].wig = 1;
     this.showTray('seeds');
-    this.say('What shall we plant?');
+    this.say(LINES.plant);
   }
 
   // ---------- tricks ----------
@@ -203,7 +204,7 @@ export class UI {
     const tries = pet.tricks[t.id] || 0;
     b.append(open ? el('span', 'pips', ...[0, 1, 2].map((i) => el('i', i < tries ? 'on' : ''))) : el('span', 'needs', pic('cuddle', 22), String(t.hearts)));
     return onTap(b, () => {
-      if (!open) { sound.play('no'); this.say(`${pet.name} needs ${t.hearts} ${t.hearts === 1 ? 'heart' : 'hearts'} first. Play together more!`); return; }
+      if (!open) { sound.play('no'); this.say(needsHearts(t.hearts), { name: pet.name }); return; }
       sound.play('tap');
       startTrick(this.world, a, t.id);
     });
@@ -297,7 +298,7 @@ export class UI {
     const w = this.world;
     if (kind === 'food' || kind === 'play') { sound.play('tap'); this.showTray(kind); } else if (kind === 'bath') w.startBath(a);
     else if (kind === 'sleep') w.startSleep(a);
-    else { sound.play(a.voice); this.say(`Rub ${a.pet.name} to give a cuddle.`); }
+    else { sound.play(a.voice); this.say(PET_LINES.rub, { name: a.pet.name }); }
   }
 
   // ---------- treat game ----------
@@ -312,7 +313,7 @@ export class UI {
     w.cam = { x: 0, y: w.view.y0 + w.view.h / 2, z: 1 };
     w.treats = new Treats(w, a, (caught) => this.endTreats(a, caught));
     w.mode = 'game';
-    this.say('Catch the treats!');
+    this.say(LINES.catchTreats);
   }
 
   endTreats(a, caught) {
@@ -321,7 +322,7 @@ export class UI {
     sound.play('fanfare');
     for (let i = 0; i < r.coins; i++) w.flyCoin(w.treats.x, w.treats.ground - 260, i * 0.12);
     this.game.changed();
-    this.say(`${a.pet.name} caught ${caught}!${r.best && caught > 5 ? ' Your best ever!' : ''}`);
+    this.say([treatsCaught(caught), ...(r.best && caught > 5 ? [LINES.bestEver] : [])], { name: a.pet.name });
     const card = el('div', 'result', el('div', 'big', String(caught)), pic('treats', 130),
       el('div', 'earned', pic('coin', 46), el('b', '', `+${r.coins}`)),
       button('yes', '', () => {
@@ -399,8 +400,7 @@ export class UI {
 
   // Too expensive for now: say how many more coins.
   need(price) {
-    const m = price - this.state.coins;
-    this.say(m === 1 ? 'You need 1 more coin.' : `You need ${m} more coins.`);
+    this.say(needCoins(price - this.state.coins));
     sound.play('no');
   }
 
@@ -432,7 +432,7 @@ export class UI {
       card.dataset.item = item.id;
       onTap(card, () => {
         if (mine) { sound.play('tap'); this.say(item.say); return; }
-        if (!open) { sound.play('no'); this.say('You need a garden first.'); return; }
+        if (!open) { sound.play('no'); this.say(LINES.gardenFirst); return; }
         if (!ok) { need(item.price); return; }
         if (!on) { sound.play('tap'); this.say(item.say); this.openShop(item.id, tab); return; }
         buy(state, item.id);
@@ -465,7 +465,7 @@ export class UI {
         if (!mine && !ok) { this.need(o.price); return; }
         if (!mine && !on) { sound.play('tap'); this.say(o.say); this.openWardrobe(pet, o.id); return; }
         if (!mine) { buyOutfit(state, o.id); sound.play('buy'); } else sound.play('pop');
-        if (wear(state, pet, o.id)) { this.say(`${pet.name} looks lovely!`); this.glad = this.t + 1.4; }
+        if (wear(state, pet, o.id)) { this.say(PET_LINES.lovely, { name: pet.name }); this.glad = this.t + 1.4; }
         this.game.changed();
         this.openWardrobe(pet);
       });
@@ -495,8 +495,8 @@ export class UI {
         joy = this.t + 1.4;
         sound.play(SPECIES[p.species].sound);
         this.world.selected = this.world.actorOf(p);
-        const food = FOODS.find((f) => f.id === p.favorite).many;
-        this.say(p.foundFavorite ? `${p.name} loves ${food}!` : `${p.name} has a favorite food. Can you find it?`);
+        const food = FOODS.find((f) => f.id === p.favorite);
+        this.say(p.foundFavorite ? favorite(food) : PET_LINES.secretFood, { name: p.name });
       });
       row.append(card);
     }
@@ -506,7 +506,7 @@ export class UI {
       const card = el('button', `petcard add ${ok ? 'ok' : ''}`, pic('pets', 110), el('b', 'name', 'New Pet'), this.price(cost));
       onTap(card, () => {
         if (ok) this.openAdopt();
-        else { sound.play('no'); this.say(`You need ${cost - state.coins} more coins.`); }
+        else { sound.play('no'); this.say(needCoins(cost - state.coins)); }
       });
       row.append(card);
     }
@@ -541,14 +541,14 @@ export class UI {
         joy = this.t + 1.5;
         for (const o of row.children) o.classList.toggle('picked', o === card);
         sound.play(s.sound);
-        this.say(`A ${s.name.toLowerCase()}!`);
+        this.say(petKind(s));
         go.disabled = false;
         showDots();
       });
       row.append(card);
     }
     this.openSheet(el('div', 'stack', row, el('div', 'bottom', dots, go)), { title: 'Choose a pet', close: !first || !!back, cls: 'wide', onClose: back });
-    this.say('Who would you like to take home?');
+    this.say(LINES.whichPet);
   }
 
   openNaming(choice, first, rename = null) {
@@ -565,7 +565,7 @@ export class UI {
       sound.play('fanfare');
       this.world.addPet(pet);
       this.game.changed();
-      this.say(`Welcome home, ${name}!`);
+      this.say(PET_LINES.home, { name });
       if (first) this.game.begin();
     }, 'go');
     go.disabled = true;
@@ -585,13 +585,13 @@ export class UI {
       const pool = NAMES.filter((n) => !used.has(n)).sort(() => Math.random() - 0.5).slice(0, 6);
       grid.replaceChildren(...pool.map((n) => {
         const b = el('button', 'namebtn', n);
-        return onTap(b, () => { input.value = ''; choose(n, b); sound.play('pop'); this.say(n); });
+        return onTap(b, () => { input.value = ''; choose(n, b); sound.play('pop'); this.say(null, { name: n }); });
       }));
     };
     deal();
     const side = el('div', 'stack', grid, el('div', 'bottom', button('dice', '', () => { deal(); choose(input.value.trim(), null); }, 'small'), input, go));
     this.openSheet(el('div', 'naming', this.petPic(() => choice, 250), side), { title: 'What is their name?', close: !first, cls: 'wide' });
-    this.say('What is their name?');
+    this.say(LINES.whatName);
   }
 
   // ---------- who is playing ----------
@@ -622,7 +622,7 @@ export class UI {
     const who = current();
     const full = (await photos.list(who)).length >= BAL.photoMax;
     if (!full) await photos.add(who, shot);
-    this.say(full ? 'The album is full. You can take some photos out.' : 'What a lovely photo!');
+    this.say(full ? LINES.albumFull : LINES.photo);
     this.openSheet(el('div', 'stack', el('div', 'polaroid', this.photo({ pic: shot })), el('div', 'bottom low',
       button('album', 'Photos', () => this.openAlbum(), 'small'),
       button('camera', 'Again', () => { this.closeSheet(); this.world.startPhoto(); }, 'small'),
@@ -631,7 +631,7 @@ export class UI {
 
   async openAlbum() {
     const all = await photos.list(current());
-    if (!all.length) this.say('No photos yet. Tap the camera to take one!');
+    if (!all.length) this.say(LINES.noPhotos);
     const grid = el('div', 'album', ...all.map((p) => onTap(el('button', 'polaroid', this.photo(p)), () => { sound.play('tap'); this.openPhoto(p); })));
     const take = button('camera', 'Photo', () => { this.closeSheet(); this.world.startPhoto(); });
     this.openSheet(all.length ? grid : el('div', 'bottom', take), { title: 'Photos', cls: 'wide' });
@@ -639,7 +639,7 @@ export class UI {
 
   openPhoto(p) {
     const bin = button('bin', '', () => {
-      if (!bin.classList.contains('sure')) { bin.classList.add('sure'); this.say('Throw this photo away? Tap again for yes.'); return; }
+      if (!bin.classList.contains('sure')) { bin.classList.add('sure'); this.say(LINES.binPhoto); return; }
       photos.remove(p.id).then(() => this.openAlbum());
     }, 'small');
     bin.setAttribute('aria-label', 'Throw away');
