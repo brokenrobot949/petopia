@@ -17,10 +17,17 @@ export const LINES = {
   tuck: 'Sleepy time. Tuck them in!',
   outside: 'Let’s go outside!',
   inside: 'Let’s go inside!',
+  toPond: 'Let’s go to the pond!',
+  toFarm: 'Let’s go to the farm!',
+  toForest: 'Let’s go to the magic forest!',
+  whereTo: 'Where shall we go?',
 
   whichPet: 'Who would you like to take home?',
   whatName: 'What is their name?',
   gardenFirst: 'You need a garden first.',
+  pondFirst: 'You need the pond first.',
+  farmFirst: 'You need the farm first.',
+  forestFirst: 'You need the magic forest first.',
 
   rubBubbles: 'Rub the bubbles on!',
   popBubbles: 'Pop the bubbles!',
@@ -34,6 +41,19 @@ export const LINES = {
   show: 'What a show! Hooray!',
   goodTry: 'Good try! Once more.',
   nearly: 'Nearly! One more time.',
+
+  hiding: 'The ducklings are hiding! Can you find them?',
+  allFound: 'You found them all! Quack, quack!',
+  noEgg: 'No egg yet. The hen is still sitting.',
+  chick: 'Look! A baby chick!',
+  song: 'Listen to the mushrooms, then play it back!',
+  songDone: 'You played the whole song. How beautiful!',
+
+  vetHeart: 'Listen to the heart. Boom, boom!',
+  vetEars: 'Now look in the ears.',
+  vetTeeth: 'Brush the teeth nice and clean.',
+  vetPaw: 'Put a bandage on the paw.',
+  vetDone: 'All done! What a brave pet!',
 
   smile: 'Photo time! Everybody smile!',
   photo: 'What a lovely photo!',
@@ -49,6 +69,7 @@ export const PET_LINES = {
   play: 'Time to play!',
   cuddle: 'Time for a cuddle!',
   sleep: 'Time for a nap!',
+  vet: 'Time for a check-up!',
 
   home: 'Welcome home!',
   inBath: 'Bath time!',

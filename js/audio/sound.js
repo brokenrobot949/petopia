@@ -121,6 +121,16 @@ const SOUNDS = {
   whee: () => tone([420, 1050, 620], 0.7, { vol: 0.12, attack: 0.05 }),
   shutter: () => { noise(0.05, { vol: 0.3, from: 3000, to: 2000 }); noise(0.07, { vol: 0.25, at: 0.11, from: 2200, to: 1200 }); },
   cheer: () => { for (let i = 0; i < 26; i++) noise(0.05, { vol: 0.1, at: r(0, 1.4), from: r(1200, 2600), to: 1500, q: 2 }); [0, 4, 7].forEach((n, i) => tone(SCALE[n], 0.6, { type: 'triangle', vol: 0.13, at: 0.1 + i * 0.12 })); },
+  quack: () => [0, 0.19].forEach((at) => tone([520, 640, 420], 0.14, { type: 'sawtooth', vol: 0.2, filter: 1250, q: 3, at })),
+  cheep: () => [0, 0.12].forEach((at) => tone([2100, 2900, 2300], 0.08, { vol: 0.09, at })),
+  ribbit: () => [0, 0.16].forEach((at, i) => tone([150 + i * 50, 230 + i * 70], 0.12, { type: 'square', vol: 0.13, filter: 800, at })),
+  cluck: () => [0, 0.13, 0.26, 0.4].forEach((at, i) => tone(i === 3 ? [620, 980, 700] : [520, 420], i === 3 ? 0.22 : 0.07, { type: 'triangle', vol: 0.17, at })),
+  baa: () => { for (let i = 0; i < 6; i++) tone([460 - i * 12, 430 - i * 12], 0.09, { type: 'sawtooth', vol: 0.2, filter: 1100, q: 1.6, at: i * 0.085 }); },
+  moo: () => tone([150, 185, 175, 128], 1, { type: 'sawtooth', vol: 0.3, filter: 520, attack: 0.12 }),
+  chug: () => { noise(0.09, { vol: 0.14, from: 260, to: 160, q: 1.2 }); tone([95, 70], 0.09, { type: 'triangle', vol: 0.16 }); },
+  honk: () => [0, 0.2].forEach((at) => tone([392, 392], 0.15, { type: 'square', vol: 0.08, filter: 1400, at })),
+  squelch: () => { noise(0.22, { vol: 0.24, from: 500, to: 180, q: 3 }); tone([180, 320, 140], 0.2, { vol: 0.1 }); },
+  heartbeat: () => [0, 0.19].forEach((at, i) => tone([72 - i * 10, 48], 0.16, { vol: 0.5 - i * 0.12, at })),
   squeak: () => [0, 0.15].forEach((at) => tone([1150, 1700, 1250], 0.1, { vol: 0.12, at })),
 };
 
@@ -164,9 +174,10 @@ export function hush() {
 }
 
 // ---------- music ----------
-// Two original tunes as [scale step, beats]; null is a rest. Steps can go below 0 and above 7.
+// Three original tunes as [scale step, beats]; null is a rest. Steps can go below 0 and above 7.
 const TUNES = {
   day: { beat: 0.34, vol: 0.06, notes: [[0, 1], [2, 1], [4, 2], [5, 1], [4, 1], [2, 2], [1, 1], [2, 1], [3, 2], [2, 1], [1, 1], [0, 2], [4, 1], [5, 1], [7, 2], [5, 1], [4, 1], [2, 2], [1, 1], [3, 1], [2, 1], [1, 1], [0, 3], [null, 5]], bass: [0, 5, 3, 4] },
+  forest: { beat: 0.46, vol: 0.06, notes: [[4, 1], [6, 1], [8, 2], [7, 1], [5, 1], [4, 2], [2, 1], [4, 1], [5, 2], [4, 1], [1, 1], [2, 2], [null, 2], [2, 1], [4, 1], [7, 2], [6, 1], [4, 1], [5, 2], [1, 1], [2, 1], [0, 3], [null, 3]], bass: [0, 3, 5, 4] },
   night: { beat: 0.62, vol: 0.075, notes: [[4, 1.5], [2, 0.5], [0, 2], [2, 1], [3, 1], [1, 2], [3, 1.5], [1, 0.5], [-1, 2], [1, 1], [2, 1], [0, 2], [null, 2]], bass: [0, 4, 3, 0] },
 };
 const freq = (step) => {

@@ -3,6 +3,8 @@ import { ell, rr, ink, heart, star, TAU } from './draw.js';
 import { drawFood, drawBall, drawSponge, drawThingPicture, paw, THINGS, FOOD_ART } from './things.js';
 import { drawPlant, drawWaterCan } from './garden.js';
 import { drawOutfit, OUTFIT_ART } from './outfits.js';
+import { drawDuckling } from './places.js';
+import { drawBag, drawPlaster } from './vet.js';
 
 const L = '#7a5568';
 const { sin, cos, PI } = Math;
@@ -111,6 +113,43 @@ export const ICONS = {
     c.save(); c.translate(17, 20); c.fillStyle = '#b07a52'; c.fillRect(-5, -26, 10, 28); ell(c, 0, -38, 22, 21); ink(c, '#7ccb78', '#3f8550', 3); for (const [x, y] of [[-8, -42], [7, -34], [6, -48]]) { ell(c, x, y, 4); c.fillStyle = '#f0525f'; c.fill(); } c.restore();
     c.save(); c.translate(-20, 24); c.scale(0.42, 0.42); drawPlant(c, 'flower', 120); c.restore();
   },
+  map(c) {
+    c.beginPath(); c.moveTo(-42, -26); c.lineTo(-15, -36); c.lineTo(14, -26); c.lineTo(42, -36); c.lineTo(42, 28); c.lineTo(14, 38); c.lineTo(-15, 28); c.lineTo(-42, 38); c.closePath(); ink(c, '#fff3d6', L, 3.5);
+    c.beginPath(); c.moveTo(-42, -26); c.lineTo(-15, -36); c.lineTo(-15, 28); c.lineTo(-42, 38); c.closePath(); c.fillStyle = '#b5e3a4'; c.fill();
+    c.beginPath(); c.moveTo(14, -26); c.lineTo(42, -36); c.lineTo(42, 28); c.lineTo(14, 38); c.closePath(); c.fillStyle = '#a5dcf8'; c.fill();
+    c.strokeStyle = '#ef6d86'; c.lineWidth = 5; c.lineCap = 'round'; c.setLineDash([7, 9]); c.beginPath(); c.moveTo(-30, 18); c.quadraticCurveTo(-8, -10, 4, 10); c.quadraticCurveTo(14, 24, 26, 2); c.stroke(); c.setLineDash([]);
+    heart(c, 27, -10, 10); ink(c, '#ef5d7a', '#ffffff', 2);
+  },
+  pond(c) {
+    ell(c, 0, 16, 44, 22); ink(c, '#7fd0f0', L, 3); ell(c, -4, 10, 26, 7); c.fillStyle = 'rgba(255,255,255,0.45)'; c.fill();
+    c.save(); c.translate(-2, 14); drawDuckling(c, 0, 1.3); c.restore();
+    c.strokeStyle = '#4c8f55'; c.lineWidth = 5; c.lineCap = 'round'; for (const [x, h] of [[32, -34], [40, -20]]) { c.beginPath(); c.moveTo(x, 12); c.lineTo(x, h); c.stroke(); ell(c, x, h, 5, 10); ink(c, '#a9734d'); }
+  },
+  farm(c) {
+    c.beginPath(); c.moveTo(-34, 36); c.lineTo(-34, -8); c.lineTo(-22, -28); c.lineTo(0, -40); c.lineTo(22, -28); c.lineTo(34, -8); c.lineTo(34, 36); c.closePath(); ink(c, '#e2675f', L, 3.5);
+    c.strokeStyle = '#fff4e2'; c.lineWidth = 6; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-34, -8); c.lineTo(-22, -28); c.lineTo(0, -40); c.lineTo(22, -28); c.lineTo(34, -8); c.stroke();
+    rr(c, -17, 4, 34, 32, 3); ink(c, '#c44f4d', '#fff4e2', 3.5); c.strokeStyle = '#fff4e2'; c.lineWidth = 4; c.beginPath(); c.moveTo(-15, 7); c.lineTo(15, 34); c.moveTo(15, 7); c.lineTo(-15, 34); c.stroke();
+    heart(c, 0, -14, 8); c.fillStyle = '#ffd65c'; c.fill();
+  },
+  forest(c) {
+    ell(c, 0, 30, 42, 11); ink(c, '#5fb5a4', L, 3); c.fillStyle = '#a87a68'; c.fillRect(-6, 0, 12, 30);
+    for (const [x, y, r] of [[-17, -6, 18], [17, -6, 18], [0, -22, 20]]) { ell(c, x, y, r); ink(c, null, '#4c3f86', 3); } for (const [x, y, r] of [[-17, -6, 18], [17, -6, 18], [0, -22, 20]]) { ell(c, x, y, r); c.fillStyle = '#b48be0'; c.fill(); }
+    c.fillStyle = '#fff3a8'; for (const [x, y, r] of [[-16, -8, 6], [14, -4, 5], [2, -26, 7]]) { star(c, x, y, r, 0.2, 0.5); c.fill(); }
+    c.beginPath(); c.moveTo(18, 30); c.lineTo(20, 16); c.lineTo(28, 16); c.lineTo(30, 30); c.closePath(); ink(c, '#fff4e2', L, 2.5); c.beginPath(); c.moveTo(11, 18); c.bezierCurveTo(11, 0, 37, 0, 37, 18); c.closePath(); ink(c, '#ff7f9d', L, 2.5);
+  },
+  vet(c) { drawBag(c); },
+  hunt(c) { // a duckling behind the reeds
+    c.save(); c.translate(-4, 24); drawDuckling(c, 0, 1.75); c.restore();
+    c.lineCap = 'round'; for (const [x, a] of [[-24, -0.3], [-8, -0.05], [9, 0.1], [25, 0.32]]) { c.save(); c.translate(x, 38); c.rotate(a); c.beginPath(); c.moveTo(-8, 0); c.quadraticCurveTo(-5, -28, 0, -44); c.quadraticCurveTo(6, -28, 8, 0); c.closePath(); ink(c, '#6fbb6e', '#3f7d49', 2.5); c.restore(); }
+  },
+  note(c) {
+    c.strokeStyle = '#8a5fd0'; c.lineWidth = 8; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-14, 22); c.lineTo(-14, -26); c.lineTo(26, -34); c.lineTo(26, 14); c.stroke(); c.lineWidth = 12; c.beginPath(); c.moveTo(-14, -24); c.lineTo(26, -32); c.stroke();
+    ell(c, -23, 24, 12, 9, -0.3); c.fillStyle = '#8a5fd0'; c.fill(); ell(c, 17, 16, 12, 9, -0.3); c.fill();
+  },
+  'vet-heart'(c) { heart(c, 0, -2, 28); ink(c, '#ff7d96', '#b53f5c', 3); c.strokeStyle = '#fff'; c.lineWidth = 5; c.lineJoin = c.lineCap = 'round'; c.beginPath(); c.moveTo(-26, 0); c.lineTo(-10, 0); c.lineTo(-3, -14); c.lineTo(6, 12); c.lineTo(12, 0); c.lineTo(26, 0); c.stroke(); },
+  'vet-ears'(c) { c.beginPath(); c.moveTo(-26, 34); c.bezierCurveTo(-40, -20, -10, -44, 2, -40); c.bezierCurveTo(30, -34, 34, 4, 24, 34); c.closePath(); ink(c, '#f0b36a', '#7a4a2b', 3.5); c.beginPath(); c.moveTo(-10, 30); c.bezierCurveTo(-20, -10, -4, -24, 2, -24); c.bezierCurveTo(16, -20, 18, 6, 12, 30); c.closePath(); ink(c, '#f3a9a0'); },
+  'vet-teeth'(c) { c.beginPath(); c.moveTo(-28, -22); c.bezierCurveTo(-18, -40, -6, -26, 0, -28); c.bezierCurveTo(6, -26, 18, -40, 28, -22); c.bezierCurveTo(36, 0, 20, 10, 18, 32); c.bezierCurveTo(14, 42, 6, 38, 4, 14); c.quadraticCurveTo(0, 8, -4, 14); c.bezierCurveTo(-6, 38, -14, 42, -18, 32); c.bezierCurveTo(-20, 10, -36, 0, -28, -22); c.closePath(); ink(c, '#ffffff', '#8ea6c4', 3.5); star(c, 12, -14, 9, 0, 0.35, 4); c.fillStyle = '#9fd8f5'; c.fill(); },
+  'vet-paw'(c) { drawPlaster(c, 0, 0, 1.7); },
   camera(c) {
     rr(c, -16, -33, 32, 18, 6); ink(c, '#8a7bb8', L, 3); rr(c, -42, -22, 84, 56, 14); ink(c, '#b7a4ff', L, 3);
     ell(c, 0, 7, 22); ink(c, '#fffaf1', L, 3); ell(c, 0, 7, 14); ink(c, '#4b4463'); ell(c, -5, 2, 5); ink(c, '#fff'); ell(c, 30, -11, 5); ink(c, '#ffd65c', L, 2);

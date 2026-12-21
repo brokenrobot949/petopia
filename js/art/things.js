@@ -3,6 +3,9 @@
 // s.wig is 1 right after a tap and fades to 0; it makes things wobble.
 import { shade, ell, rr, ink, star, heart } from './draw.js';
 import { GARDEN, apple } from './garden.js';
+import { PLACE_THINGS } from './places.js';
+import { TABLE } from './vet.js';
+import { SEASON_ART, drawWindowSnow, lookOf } from './outside.js';
 
 const L = '#7a5568';
 const { sin, cos, PI } = Math;
@@ -83,7 +86,8 @@ const mix = (a, b, k) => {
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(',')})`;
 };
 
-function drawWindow(ctx, s, t, night) {
+function drawWindow(ctx, s, t, night, v) {
+  const look = lookOf(v);
   const W = 250, H = 246;
   ctx.save();
   ctx.translate(0, -H / 2);
@@ -114,14 +118,15 @@ function drawWindow(ctx, s, t, night) {
     ell(ctx, x + 12 * k, y - 8 * k, 15 * k, 13 * k); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = mix('#8ed081', '#39527a', night);
+  ctx.fillStyle = mix(look.grass[0], '#39527a', night);
   ell(ctx, -70, 128, 130, 70); ctx.fill();
-  ctx.fillStyle = mix('#6dbb6c', '#2d436b', night);
+  ctx.fillStyle = mix(look.edge, '#2d436b', night);
   ell(ctx, 90, 140, 130, 70); ctx.fill();
   ctx.fillStyle = mix('#b07a52', '#3c3558', night);
   ctx.fillRect(-82, 30, 14, 44);
-  ctx.fillStyle = mix('#57a862', '#2b3f63', night);
+  ctx.fillStyle = mix(look.tree[0], '#2b3f63', night);
   ell(ctx, -75, 14, 36, 34); ctx.fill();
+  if (v?.season === 'winter') drawWindowSnow(ctx, W, H, t);
   ctx.restore();
   ctx.strokeStyle = '#fffaf1';
   ctx.lineWidth = 12;
@@ -414,7 +419,11 @@ export const THINGS = {
     },
   },
 
+  table: TABLE, // only for check-ups
+
   ...GARDEN,
+  ...PLACE_THINGS,
+  ...SEASON_ART,
 };
 
 // ---------- small objects ----------

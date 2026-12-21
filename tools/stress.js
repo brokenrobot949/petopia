@@ -4,6 +4,7 @@
 // "petopia-test" server, which has its own save.
 import { adopt, wear } from '../js/core/rules.js';
 import { ITEMS, SEEDS } from '../data/items.js';
+import { PLACES } from '../data/places.js';
 import { OUTFITS } from '../data/outfits.js';
 import { TRICKS } from '../data/tricks.js';
 import { plantSeed } from '../js/world/garden.js';
@@ -62,8 +63,9 @@ export function stress(seconds = 3600) {
   const { state, ui } = game();
   const showPhoto = ui.showPhoto;
   ui.showPhoto = () => count('photo'); // don't fill the album
-  const lasting = { moving: 0, posing: 0, lesson: 0, bath: 0, sleep: 0 };
-  const most = { moving: 4, posing: 9, lesson: 40, bath: 120, sleep: 240 };
+  const lasting = { moving: 0, posing: 0, lesson: 0, bath: 0, vet: 0, sleep: 0, song: 0 };
+  const most = { moving: 4, posing: 9, lesson: 40, bath: 120, vet: 150, sleep: 240, song: 240 };
+  const visits = {};
   const toys = {};
   try {
     for (let s = 0; s < seconds; s++) {
@@ -78,10 +80,14 @@ export function stress(seconds = 3600) {
       if (new Set(used).size < used.length && !used.every((u) => u === 'rug')) note(`shared: ${used.sort().join(' ')}`);
       for (const u of used) { toys[u] = (toys[u] || 0) + 1; if (u !== 'ball' && !W.things[u]) note(`using a missing thing: ${u} in the ${W.place}`); }
       const v = W.view;
+      visits[W.place] = (visits[W.place] || 0) + 1;
+      if (W.chicks.length !== (W.place === 'farm' ? state.chicks : 0)) note('chicks went missing');
+      for (const c of W.chicks) if (![c.x, c.y, c.z].every(Number.isFinite) || Math.abs(c.x) > v.w / 2 + 60) note('a chick ran off');
       for (const a of W.actors) {
         if (![a.x, a.y, a.z, a.hopZ, ...Object.values(a.pose)].every(Number.isFinite)) note(`bad number: ${a.act}`);
-        if (Math.abs(a.x) > v.w / 2 + 5 || a.y < 560 || a.y > 770) note(`left the room: ${a.act}`);
-        if (a.z < 0 && a.using !== 'box' && a.using !== 'pool' && a.act !== 'air' && a.act !== 'crouch') note(`below the floor: ${a.act}`);
+        if (Math.abs(a.x) > v.w / 2 + 5 || a.y < (a.using || a.swim ? 480 : 560) || a.y > 770) note(`left the ${W.place}: ${a.act} ${a.using}`);
+        if (W.place === 'pond' && !a.using && !a.swim && a.z === 0 && a.y < 632 && Math.abs(a.x) < 300) note(`walking on water: ${a.act}`);
+        if (a.z < 0 && !a.swim && !['box', 'pool', 'hay', 'leaves', 'pot', 'dive'].includes(a.using) && a.act !== 'air' && a.act !== 'crouch') note(`below the floor: ${a.act}`);
         const key = `${a.act} ${Math.round(a.x)} ${a.using}`;
         const p = still.get(a);
         if (p?.key === key) { if (++p.n === 45 && W.mode === 'free') note(`stuck: ${key}`); } else still.set(a, { key, n: 0 });
@@ -95,16 +101,24 @@ export function stress(seconds = 3600) {
         const g = W.down(h.x, h.y);
         for (let i = 0; i < 14; i++) { g.move(h.x + (i % 2 ? 60 : -60), h.y + rnd(-30, 60)); ff(0.05); }
         g.up();
+      } else if (W.mode === 'vet') {
+        if (r < 0.8) { const g = W.down(rnd(-150, 150), rnd(450, 720)); ff(0.5); g?.move?.(rnd(-100, 100), rnd(480, 700)); ff(0.4); g?.up?.(); }
       } else if (W.mode === 'sleep') {
         for (const a of W.actors) tap(a.x, a.y - a.z - 60);
         if (r < 0.1) W.wakeUp();
       } else if (W.lesson) { if (r < 0.8) { followStars(W); count('lesson'); }
       } else if (W.mode === 'free') {
-        if (r < 0.015) { W.goTo(W.place === 'garden' ? 'room' : 'garden'); count('through the door'); }
-        else if (r < 0.025) { W.startPhoto(); }
+        if (r < 0.015) { W.goTo(any(PLACES).id); count('somewhere else'); }
+        else if (r < 0.022) { W.startPhoto(); }
+        else if (r < 0.03) { W.startVet(); count('check-up'); }
         else if (r < 0.04) { W.startBath(); count('bath'); }
         else if (r < 0.06) { W.startSleep(); count('sleep'); }
         else if (r < 0.08) { if (!W.soapParty) { W.startBubbles(); count('bubbles'); } }
+        else if (r < 0.11 && W.things.duck) { const spot = W.hunt ? Object.values(W.things).find((o) => o.duck) : W.things.duck; if (spot) { tap(spot.x + (spot.ox || 0), spot.y - 30); count('ducklings'); } }
+        else if (r < 0.12 && W.things.oak) { tap(W.things.oak.x, W.things.oak.y - 160); count('song'); }
+        else if (W.song?.phase === 'play' && r < 0.6) { const n = r < 0.52 ? W.song.seq[W.song.step] : 0; const o = W.things[`shroom${n}`]; tap(o.x, o.y - 70); count('mushroom'); }
+        else if (r < 0.14 && W.things.coop) { const o = W.things[`nest${Math.floor(rnd(0, 3))}`]; tap(o.x, o.y - 20); count('nest'); }
+        else if (r < 0.15 && W.fairies.length) { const f = any(W.fairies); tap(f.x, f.y); count('fairy'); }
         else if (r < 0.2) { W.holdFood('carrot', rnd(-400, 400), 500); ff(0.5); W.moveFood(rnd(-500, 500), rnd(300, 740)); ff(0.3); W.dropFood(Math.random() < 0.2); count('food'); }
         else if (r < 0.3) { if (!W.ball.carrier) { const g = W.down(W.ball.x, W.ball.y - W.ball.z - 30); ff(0.1); g?.move?.(rnd(-400, 400), rnd(300, 700)); g?.up?.(); count('ball'); } }
         else if (r < 0.6) { tap(rnd(-v.w / 2, v.w / 2), rnd(v.y0, v.y0 + v.h)); count('tap'); }
@@ -122,7 +136,7 @@ export function stress(seconds = 3600) {
     }
   } catch (e) { note(`crash: ${e.stack.split('\n').slice(0, 5).join(' / ')}`); }
   ui.showPhoto = showPhoto;
-  return { problems: Object.fromEntries(bad), did, toys, plots: state.plots.map((p) => `${p.seed} ${p.stage}`), tricks: W.actors.map((a) => JSON.stringify(a.pet.tricks)) };
+  return { problems: Object.fromEntries(bad), did, toys, visits, eggs: state.eggs, chicks: state.chicks, plots: state.plots.map((p) => `${p.seed} ${p.stage}`), tricks: W.actors.map((a) => JSON.stringify(a.pet.tricks)) };
 }
 
 // Average milliseconds to draw one frame (16 or less keeps 60 frames a second).

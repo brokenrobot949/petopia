@@ -3,6 +3,7 @@
 import { rand, pick, clamp, TAU } from '../art/draw.js';
 import { PIANO_KEYS } from '../art/things.js';
 import { USE_GARDEN } from './garden.js';
+import { USE_PLACES } from './places.js';
 import * as sound from '../audio/sound.js';
 
 // ---------- using things ----------
@@ -79,13 +80,13 @@ export const USE = {
     th.wig = 1;
     // Hide, then pop up again
     for (let i = 0; i < 3; i++) {
-      yield* slide(a, -190, 0.28);
+      yield* a.sinkTo(-190, 0.28);
       yield* a.wait(rand(0.6, 1.2));
       th.wig = 0.7;
       a.dir = -a.dir;
       a.x = middle();
       a.setAct('peek');
-      yield* slide(a, -18, 0.16);
+      yield* a.sinkTo(-18, 0.16);
       sound.play(i === 2 ? a.voice : 'pop');
       if (i === 2) w.burst('star', a, 6);
       yield* a.wait(rand(0.8, 1.3));
@@ -190,16 +191,8 @@ export const USE = {
   },
 
   ...USE_GARDEN,
+  ...USE_PLACES,
 };
-
-function* slide(a, z, sec) {
-  const from = a.z;
-  for (let t = 0; t < sec;) {
-    t += yield;
-    a.z = from + (z - from) * Math.min(1, t / sec);
-  }
-  a.z = z;
-}
 
 // Run after the ball, pick it up and trot back to the middle. onDone runs if a child threw it.
 export function* fetch(a, w, onDone = null) {
@@ -258,7 +251,7 @@ export function* hello(a) {
 
 export function* chaseButterfly(a, w) {
   for (let i = 0; i < 3 && w.fly; i++) {
-    yield* a.walkTo(w.fly.x - 40, clamp(a.y, 640, 730), 1.5);
+    yield* a.walkTo(w.fly.x - 40, clamp(a.y, Math.max(640, w.edge), 730), 1.5);
     if (!w.fly) break;
     a.lookAt = w.fly;
     yield* a.hold('crouch', 0.35);
@@ -313,7 +306,8 @@ function* tag(a, other) {
   yield* a.hold('joy', 0.8);
 }
 
-const PLAIN = new Set(['window', 'plant', 'water', 'rug', 'tree']);
+const PLAIN = new Set(['window', 'plant', 'water', 'rug', 'tree', 'lake', 'duck', 'frog', 'sheep', 'cow', 'oak']);
+const MANY = /^(plot|reeds|nest|shroom)/; // there are several of these, so each one is a rarer choice
 
 // Pick the next thing to do when nobody is asking for anything.
 export function nextIdle(a, w) {
@@ -323,7 +317,7 @@ export function nextIdle(a, w) {
   for (const id of Object.keys(USE)) {
     if (id === 'lamp' || !w.has(id) || w.inUse(id, a)) continue;
     if (id === 'ball' && (w.ball.held || w.ball.carrier)) continue;
-    add(id, id.startsWith('plot') ? 0.4 : PLAIN.has(id) ? 1 : 1.7, () => a.run(USE[id](a, w, w.things[id]), false, id));
+    add(id, MANY.test(id) ? 0.4 : PLAIN.has(id) ? 1 : 1.7, () => a.run(USE[id](a, w, w.things[id]), false, id));
   }
   if (w.fly) add('butterfly', 5, () => a.run(chaseButterfly(a, w)));
   if (a.pet.wish) add('ask', 4, () => a.run(ask(a, w)));

@@ -7,6 +7,7 @@
 //   node tools/record-voice.mjs <kokoro> <models> <work>   <work> keeps finished clips, so only changed lines are redone
 //   add --sounds to only print how each line will be pronounced
 //   add --audition <folder> to record every short line in every way below; tools/listen.ps1 then says which is clearest
+//   (ONLY="One line.|Another line." in front tries just those)
 // Needs ffmpeg.
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -70,6 +71,7 @@ const TAKE = {
   "A puppy!": 'come',
   "A panda!": 'come',
   "What a fun game!": 'friend',
+  "Where shall we go?": 'friend',
 };
 
 const sounds = process.argv.includes('--sounds');
@@ -142,7 +144,7 @@ const lines = spoken();
 if (audition) {
   mkdirSync(stage, { recursive: true });
   const tries = [];
-  for (const line of lines.filter((l) => l.split(' ').length < 3 || process.env.ALSO?.split('|').includes(l))) for (const way of Object.keys(WAYS)) {
+  for (const line of lines.filter((l) => (process.env.ONLY ? process.env.ONLY.split('|').includes(l) : l.split(' ').length < 3))) for (const way of Object.keys(WAYS)) {
     const a = await record(line, way);
     if (!a) continue;
     const file = `${tries.length}.wav`;

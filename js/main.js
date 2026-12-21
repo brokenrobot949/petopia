@@ -1,7 +1,7 @@
 // Starts the game and keeps it running: loads the save, listens for touches, and moves time forward.
 import { World } from './world/world.js';
 import { UI } from './ui/ui.js';
-import { newState, tick, grow } from './core/rules.js';
+import { newState, tick, grow, lay } from './core/rules.js';
 import { PLAYERS, players, peek, current, choose, first, load, save, keep } from './core/save.js';
 import { BAL } from '../data/balance.js';
 import { LINES, PET_LINES } from '../data/lines.js';
@@ -12,9 +12,11 @@ import * as voice from './audio/voice.js';
 
 const $ = (id) => document.getElementById(id);
 
-// The garden keeps growing while the game is closed.
+// The garden keeps growing, and the hens keep laying, while the game is closed.
 const open = (state) => {
-  if (state.seen) grow(state, Math.max(0, (Date.now() - state.seen) / 1000));
+  const away = state.seen ? Math.max(0, (Date.now() - state.seen) / 1000) : 0;
+  grow(state, away);
+  lay(state, away);
   return state;
 };
 
@@ -43,6 +45,7 @@ const game = {
   // The room comes alive: called after Play, or after the very first pet is chosen.
   begin() {
     this.world.mode = 'free';
+    sound.setTune(this.world.tune);
     this.ui.showHud(true);
     this.ui.showTray('main');
     if (this.state.restUntil > Date.now()) this.rest();
@@ -57,7 +60,7 @@ const game = {
     else this.world.reset();
     this.played = 0;
     this.bedtime = false;
-    sound.setTune('day');
+    sound.setTune(this.world.tune);
     this.ui.showTray('none');
     this.ui.showHud(false);
     showStart();
@@ -90,6 +93,7 @@ const game = {
 
   update(dt) {
     const { world, ui, state } = this;
+    if (state.pets.length) lay(state, dt);
     const grown = state.pets.length ? grow(state, dt) : [];
     if (grown.length) {
       if (world.place === 'garden') for (const i of grown) sparkleGrown(world, i);
@@ -210,6 +214,7 @@ function watchPace(ms) {
 }
 
 function frame(now) {
+  requestAnimationFrame(frame); // first, so that a mistake in one frame can never freeze the game
   watchPace(now - last);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
   last = now;
@@ -217,7 +222,6 @@ function frame(now) {
   game.update(dt);
   world.draw();
   game.ui.frame(dt);
-  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 

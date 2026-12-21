@@ -5,9 +5,12 @@ import { ITEMS, FOODS, SEEDS, PLOTS } from '../../data/items.js';
 import { OUTFITS, SLOTS } from '../../data/outfits.js';
 import { TRICKS } from '../../data/tricks.js';
 import { SPECIES, COLLARS } from '../../data/pets.js';
+import { isPlace, SEASONS } from '../../data/places.js';
 
-export const SAVE_VERSION = 2;
-export const WISHES = ['food', 'bath', 'play', 'cuddle', 'sleep'];
+export const SAVE_VERSION = 3;
+export const WISHES = ['food', 'bath', 'play', 'cuddle', 'sleep', 'vet'];
+const SELDOM = ['sleep', 'vet']; // wishes that only come now and then
+export const NESTS = 3;
 
 const emptyPlot = () => ({ seed: null, stage: 0, dry: false, wait: 0 });
 const bare = () => Object.fromEntries(SLOTS.map((s) => [s, null]));
@@ -19,14 +22,17 @@ export function newState() {
     pets: [],
     owned: [],
     clothes: [],       // outfits bought; any pet may wear them
-    place: 'room',     // room or garden
+    place: 'room',     // where the pets are (data/places.js)
     plots: Array.from({ length: PLOTS }, emptyPlot),
+    nests: Array.from({ length: NESTS }, (_, i) => i * 12), // seconds until each hen lays; 0 means there is an egg
+    eggs: 0,           // eggs picked up so far
+    chicks: 0,         // chicks hatched
     nextId: 1,
     energy: BAL.treatEnergy,
     bestTreats: 0,
     restUntil: 0,
     seen: 0,           // when the game was last saved, so the garden can grow in between
-    settings: { sound: true, music: true, voice: true, sleepyMinutes: 0 },
+    settings: { sound: true, music: true, voice: true, sleepyMinutes: 0, season: 'auto' },
   };
 }
 
@@ -63,8 +69,8 @@ export function adopt(state, species, coat, name, rng = Math.random) {
 
 function chooseWish(pet, rng) {
   if (pet.queue.length) return pet.queue.shift();
-  // Never the same as the last two wishes; bedtime only now and then.
-  const options = WISHES.filter((w) => !pet.recent.slice(-2).includes(w) && (w !== 'sleep' || !pet.recent.includes('sleep')));
+  // Never the same as the last two wishes; bedtime and check-ups only now and then.
+  const options = WISHES.filter((w) => !pet.recent.slice(-2).includes(w) && (!SELDOM.includes(w) || !pet.recent.some((r) => SELDOM.includes(r))));
   return options[Math.floor(rng() * options.length)];
 }
 
@@ -131,6 +137,15 @@ export function finishTreats(state, caught) {
   const best = caught > state.bestTreats;
   if (best) state.bestTreats = caught;
   return { coins, best };
+}
+
+// Coins for a small game: finding the ducklings, or playing the mushroom song. Shares its energy with the treat game.
+export function finishGame(state) {
+  const full = state.energy >= 1;
+  if (full) state.energy -= 1;
+  const coins = full ? BAL.smallGame : BAL.treatTired;
+  state.coins += coins;
+  return { coins };
 }
 
 export function buy(state, id) {
@@ -205,6 +220,32 @@ export function pickPlant(state, i) {
   return { seed, coins: BAL.pickCoins };
 }
 
+// ---------- farm ----------
+// Each hen lays an egg, then waits to be asked for the next one. Every few eggs a chick hatches instead.
+
+// Let time pass on the farm. Returns the nests that just got an egg.
+export function lay(state, dt) {
+  if (!state.owned.includes('farm')) return [];
+  const laid = [];
+  state.nests = state.nests.map((wait, i) => {
+    if (wait <= 0) return 0;
+    if (wait - dt <= 0) laid.push(i);
+    return Math.max(0, wait - dt);
+  });
+  return laid;
+}
+
+// Pick up an egg. Returns what came of it, or null if there isn't one yet.
+export function pickEgg(state, i) {
+  if (state.nests[i] !== 0 || !state.owned.includes('farm')) return null;
+  state.nests[i] = BAL.eggSeconds;
+  state.eggs++;
+  state.coins += BAL.eggCoins;
+  const chick = state.eggs % BAL.eggsPerChick === 0 && state.chicks < BAL.chickMax;
+  if (chick) state.chicks++;
+  return { coins: BAL.eggCoins, chick };
+}
+
 // ---------- tricks ----------
 
 export const knows = (pet, id) => (pet.tricks[id] || 0) >= BAL.trickTries;
@@ -235,7 +276,11 @@ export function repair(raw) {
     seen: num(raw.seen, 0),
     settings: { ...base.settings, ...(raw.settings || {}) },
   };
-  if (raw.place === 'garden' && state.owned.includes('garden')) state.place = 'garden';
+  if (isPlace(raw.place) && state.owned.includes(raw.place)) state.place = raw.place;
+  if (!SEASONS.includes(state.settings.season)) state.settings.season = 'auto';
+  state.nests = state.nests.map((wait, i) => Math.min(BAL.eggSeconds, num(raw.nests?.[i], wait)));
+  state.eggs = Math.floor(num(raw.eggs, 0));
+  state.chicks = Math.min(BAL.chickMax, Math.floor(num(raw.chicks, 0)));
   state.plots = state.plots.map((blank, i) => {
     const p = Array.isArray(raw.plots) ? raw.plots[i] : null;
     if (!p || !SEEDS.some((s) => s.id === p.seed)) return blank;

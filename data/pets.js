@@ -53,6 +53,15 @@ export const SPECIES = {
   },
 };
 
+// The colors a pet can turn in the rainbow pot, for a little while.
+export const MAGIC_COATS = [
+  { fur: '#ff9ec8', soft: '#fff0f8', dark: '#ea6fa8', line: '#97406d', inner: '#ffd3e6', nose: '#a83f6d' },
+  { fur: '#86ccff', soft: '#eef8ff', dark: '#4fa3e6', line: '#2f628f', inner: '#cdeaff', nose: '#2f628f' },
+  { fur: '#8fe3a8', soft: '#f1fff3', dark: '#55bd7c', line: '#2f7650', inner: '#d3f7dc', nose: '#2f7650' },
+  { fur: '#c3a2ff', soft: '#f7f1ff', dark: '#9670e6', line: '#573a96', inner: '#e6d8ff', nose: '#573a96' },
+  { fur: '#ffd95e', soft: '#fffbe4', dark: '#f0ad34', line: '#8f6420', inner: '#fff0b8', nose: '#8f6420' },
+];
+
 export const COLLARS = ['#ef5d7a', '#3fa7d6', '#59b36a', '#f2b632', '#9b6bd3', '#ff8a4c'];
 
 // Short, easy to say names. She can also type her own.

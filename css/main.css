@@ -247,10 +247,22 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
 .price.take { background: var(--green); color: #fff; animation: breathe 1s ease-in-out infinite; }
 .price.got { background: var(--green); padding: 3px 12px; }
 
-.tabs { display: flex; justify-content: center; gap: clamp(8px, 1.8vmin, 18px); }
-.tab { background: #f3e5da; border-radius: 24px; padding: 6px 22px 6px 12px; display: flex; align-items: center; gap: 8px; min-height: 68px; font-size: clamp(17px, 2.9vmin, 25px); }
+.tabs { display: flex; justify-content: center; gap: clamp(6px, 1.2vmin, 12px); }
+.tab { flex: 1 1 0; min-width: 0; max-width: 170px; background: #f3e5da; border-radius: 24px; padding: 6px 4px 8px; display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 84px; font-size: clamp(14px, 2.2vmin, 19px); white-space: nowrap; }
 .tab .pic { width: 54px; height: 54px; }
 .tab.on { background: #fff; box-shadow: 0 0 0 5px var(--sun); }
+
+/* The map: a postcard of every place */
+.map { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(10px, 2vmin, 20px); padding: 6px 6px 10px; }
+.spot { position: relative; background: #fff; border-radius: 26px; box-shadow: 0 5px 0 var(--edge); padding: 10px 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: clamp(18px, 3vmin, 27px); }
+.spot .postcard { width: 100%; height: auto; border-radius: 18px; display: block; }
+.spot.down { transform: translateY(4px); }
+.spot.here { box-shadow: 0 5px 0 #e89a2c, 0 0 0 6px var(--sun); background: #fff6dc; }
+.spot.locked .postcard { filter: grayscale(0.75) opacity(0.55); }
+.spot .lockup { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 4px; background: var(--cream); border-radius: 99px; padding: 5px 10px; box-shadow: 0 3px 0 var(--edge); }
+.spot .lockup .pic { width: 34px; height: 34px; }
+.spot .youare { position: absolute; right: 16px; top: 16px; background: var(--cream); border-radius: 50%; padding: 6px; display: flex; }
+.spot .youare .pic { width: 40px; height: 40px; }
 
 .wardrobe { display: flex; gap: clamp(10px, 2.4vmin, 24px); align-items: flex-start; }
 .model { flex: 0 0 31%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; position: sticky; top: 0; }

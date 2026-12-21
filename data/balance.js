@@ -18,12 +18,19 @@ export const BAL = {
   treatMax: 10,          // most coins from one round
   treatTired: 2,         // coins when the pets need looking after before another full game
   treatEnergy: 2,        // full-pay rounds stored up; each granted wish refills one
+  smallGame: 5,          // coins for finding the ducklings or playing the mushroom song
   restMinutes: 30,       // how long pets stay asleep after a sleepy-time ending
   growSeconds: 40,       // seconds a plant grows after each watering
   pickCoins: 2,          // coins for picking a grown plant
   appleSeconds: 45,      // seconds before a picked apple grows back
+  eggSeconds: 90,        // seconds before a hen lays again
+  eggCoins: 1,           // coins for picking up an egg
+  eggsPerChick: 4,       // every this many eggs, a chick hatches instead
+  chickMax: 5,           // most chicks running around the farm
   trickTries: 3,         // tries before a pet has learned a trick
   showTricks: 3,         // different tricks in a row that make a show
   showSeconds: 25,       // longest gap between two tricks of the same show
   photoMax: 40,          // photos one album holds
+  songNotes: [2, 3, 4],  // how many mushrooms light up in each round of a mushroom song
+  magicSeconds: 75,      // how long a color from the rainbow pot lasts
 };

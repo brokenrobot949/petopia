@@ -1,10 +1,10 @@
 // The garden and everything in it. Same rules as things.js: each thing is drawn with its origin on the
 // ground where it stands, `back` behind a pet using it and `front` in front.
 import { TAU, lerp, clamp, ell, rr, ink, star, heart } from './draw.js';
+import { drawLand, lookOf } from './outside.js';
 
 const L = '#7a5568';
 const { sin, cos, PI } = Math;
-const GROUND = 500;
 
 // Where a pet is on the slide, u from 0 (top) to 1 (bottom). Used for the drawing and the ride.
 export const slidePath = (u) => ({ x: -28 + 172 * u, z: 16 + 172 * Math.pow(1 - u, 1.5) });
@@ -13,45 +13,19 @@ export const SWING = { top: 296, rope: 226 };
 // ---------- the parts that never move ----------
 
 export function drawGardenBase(ctx, v) {
-  const { x0, y0, w, h, k = 1 } = v;
-  const g = ctx.createLinearGradient(0, y0, 0, GROUND);
-  g.addColorStop(0, '#86cdf5');
-  g.addColorStop(1, '#e2f6ff');
-  ctx.fillStyle = g;
-  ctx.fillRect(x0, y0, w, GROUND - y0);
-  for (const [x, y, rx, ry, c] of [[-430, 520, 420, 190, '#bfe6b4'], [330, 530, 520, 220, '#b2dfa6'], [-40, 540, 380, 150, '#a3d698']]) { ell(ctx, x * k, y, rx * k, ry); ctx.fillStyle = c; ctx.fill(); }
-  // Round bushes, then the fence
-  for (let i = 0, x = x0 - 20; x < x0 + w + 60; x += 92, i++) { ell(ctx, x, 440 + (i % 3) * 8, 66, 52); ctx.fillStyle = i % 2 ? '#86c97f' : '#7ac174'; ctx.fill(); }
-  for (let x = Math.floor(x0 / 62) * 62; x < x0 + w; x += 62) {
-    ctx.beginPath(); ctx.moveTo(x + 4, 506); ctx.lineTo(x + 4, 428); ctx.lineTo(x + 23, 410); ctx.lineTo(x + 42, 428); ctx.lineTo(x + 42, 506); ctx.closePath();
-    ink(ctx, '#fffaf1', '#cdbfae', 2.5);
-  }
-  for (const y of [440, 478]) { rr(ctx, x0 - 10, y, w + 20, 13, 5); ink(ctx, '#fff4e2', '#cdbfae', 2); }
-  // Grass
-  const f = ctx.createLinearGradient(0, GROUND, 0, y0 + h);
-  f.addColorStop(0, '#8fd07f');
-  f.addColorStop(1, '#a9de90');
-  ctx.fillStyle = f;
-  ctx.fillRect(x0, GROUND, w, y0 + h - GROUND);
-  ctx.fillStyle = '#7cc070';
-  for (let x = x0; x < x0 + w; x += 30) { ctx.beginPath(); ctx.moveTo(x, 503); ctx.lineTo(x + 7, 488); ctx.lineTo(x + 14, 503); ctx.fill(); }
-  // Stepping stones from the door
-  for (const [x, y, r] of [[-492, 562, 34], [-470, 606, 40], [-425, 652, 45], [-352, 694, 48]]) { ell(ctx, x * k, y, r, r * 0.36); ink(ctx, '#e9dfcf', '#c3b59e', 2.5); }
-  // Tufts and daisies, always in the same places
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 46; i++) {
-    const x = x0 + rnd() * w;
-    const y = 545 + rnd() * (y0 + h - 560);
-    if (i % 3) {
-      ctx.strokeStyle = 'rgba(86,158,82,0.55)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      for (const d of [-7, 0, 7]) { ctx.beginPath(); ctx.moveTo(x + d * 0.5, y); ctx.lineTo(x + d, y - 13 + Math.abs(d) * 0.4); ctx.stroke(); }
-    } else {
-      ctx.fillStyle = ['#ffffff', '#ffd9e6', '#fff0a8'][i % 9 / 3 | 0];
-      for (let n = 0; n < 5; n++) { ell(ctx, x + cos(n * 1.257) * 6, y + sin(n * 1.257) * 4, 4.5, 3.6); ctx.fill(); }
-      ell(ctx, x, y, 3.4, 2.8); ctx.fillStyle = '#ffc94d'; ctx.fill();
-    }
-  }
+  const { x0, w, k = 1 } = v;
+  drawLand(ctx, v, {
+    behind() { // a white fence
+      for (let x = Math.floor(x0 / 62) * 62; x < x0 + w; x += 62) {
+        ctx.beginPath(); ctx.moveTo(x + 4, 506); ctx.lineTo(x + 4, 428); ctx.lineTo(x + 23, 410); ctx.lineTo(x + 42, 428); ctx.lineTo(x + 42, 506); ctx.closePath();
+        ink(ctx, '#fffaf1', '#cdbfae', 2.5);
+      }
+      for (const y of [440, 478]) { rr(ctx, x0 - 10, y, w + 20, 13, 5); ink(ctx, '#fff4e2', '#cdbfae', 2); }
+    },
+    ground() { // stepping stones from the door
+      for (const [x, y, r] of [[-492, 562, 34], [-470, 606, 40], [-425, 652, 45], [-352, 694, 48]]) { ell(ctx, x * k, y, r, r * 0.36); ink(ctx, '#e9dfcf', '#c3b59e', 2.5); }
+    },
+  });
 }
 
 // Sun and drifting clouds by day.
@@ -197,14 +171,15 @@ export const GARDEN = {
   // The way out, on the room's wall
   door: {
     x: 238, y: 504, wall: true, hit: [-74, -286, 74, 4],
-    back(ctx, s, t, night = 0) {
+    back(ctx, s, t, night = 0, v) {
+      const { hill, grass } = lookOf(v);
       rr(ctx, -70, -276, 140, 280, 16); ink(ctx, '#fffaf1', L, 3.5);
       ctx.save();
       rr(ctx, -56, -262, 112, 262, 10); ctx.clip();
       ctx.fillStyle = night > 0.5 ? '#4a4f94' : '#a5dcf8'; ctx.fillRect(-60, -270, 120, 150);
-      ell(ctx, -30, -96, 70, 52); ctx.fillStyle = '#8ed081'; ctx.fill();
-      ell(ctx, 40, -90, 60, 62); ctx.fillStyle = '#79c074'; ctx.fill();
-      ctx.fillStyle = '#93d486'; ctx.fillRect(-60, -80, 120, 90);
+      ell(ctx, -30, -96, 70, 52); ctx.fillStyle = hill[1]; ctx.fill();
+      ell(ctx, 40, -90, 60, 62); ctx.fillStyle = hill[2]; ctx.fill();
+      ctx.fillStyle = grass[1]; ctx.fillRect(-60, -80, 120, 90);
       ell(ctx, 30, -232, 15); ctx.fillStyle = night > 0.5 ? '#fff6d2' : '#ffe27a'; ctx.fill();
       ctx.restore();
       // The door itself swings open (gets narrower) when pets go out
@@ -216,8 +191,8 @@ export const GARDEN = {
       rr(ctx, 18, -242, 76, 112, 12);
       ctx.save(); ctx.clip();
       ctx.fillStyle = night > 0.5 ? '#4a4f94' : '#bfe8fb'; ctx.fillRect(10, -250, 100, 130);
-      ell(ctx, 30, -128, 52, 36); ctx.fillStyle = '#8ed081'; ctx.fill();
-      ell(ctx, 88, -126, 40, 44); ctx.fillStyle = '#79c074'; ctx.fill();
+      ell(ctx, 30, -128, 52, 36); ctx.fillStyle = hill[1]; ctx.fill();
+      ell(ctx, 88, -126, 40, 44); ctx.fillStyle = hill[2]; ctx.fill();
       ctx.restore();
       ctx.strokeStyle = '#fffaf1'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(56, -242); ctx.lineTo(56, -130); ctx.moveTo(18, -186); ctx.lineTo(94, -186); ctx.stroke();
       rr(ctx, 18, -242, 76, 112, 12); ctx.strokeStyle = L; ctx.lineWidth = 3; ctx.stroke();
@@ -253,13 +228,14 @@ export const GARDEN = {
 
   tree: {
     x: 520, y: 566, hit: [-140, -412, 140, 8], picture: [-150, -412, 150, 8],
-    back(ctx, s, t) {
+    back(ctx, s, t, night, v) {
+      const [leaves, line] = lookOf(v).tree;
       const sway = sin(t * 0.9) * 3 + sin(t * 24) * 8 * s.wig;
       ctx.beginPath(); ctx.moveTo(-34, 4); ctx.quadraticCurveTo(-18, -80, -24, -200); ctx.lineTo(24, -200); ctx.quadraticCurveTo(18, -80, 38, 4); ctx.quadraticCurveTo(0, 14, -34, 4); ctx.closePath(); ink(ctx, '#b07a52', L, 3.5);
       ctx.beginPath(); ctx.ellipse(2, -82, 9, 13, 0, 0, TAU); ink(ctx, '#8a5c3c');
       const puffs = [[-84, -214, 66], [84, -212, 68], [-62, -300, 74], [66, -302, 74], [0, -342, 70], [0, -236, 84]];
-      for (const [x, y, r] of puffs) { ell(ctx, x + sway, y, r); ink(ctx, null, '#3f8550', 4); }
-      for (const [x, y, r] of puffs) { ell(ctx, x + sway, y, r); ctx.fillStyle = '#7ccb78'; ctx.fill(); }
+      for (const [x, y, r] of puffs) { ell(ctx, x + sway, y, r); ink(ctx, null, line, 4); }
+      for (const [x, y, r] of puffs) { ell(ctx, x + sway, y, r); ctx.fillStyle = leaves; ctx.fill(); }
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
       for (const [x, y, r] of [[-78, -320, 38], [10, -366, 34], [-100, -232, 26]]) { ell(ctx, x + sway, y, r, r * 0.7); ctx.fill(); }
       APPLES.forEach(([x, y], i) => {

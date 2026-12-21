@@ -1,5 +1,6 @@
-// Shop items. Each one is drawn in js/art/things.js (or garden.js) and gives pets something to do in
-// js/world/behaviors.js. tab: where it is sold. needs: what must be owned first.
+// Shop items. Each one is drawn in js/art/things.js (or garden.js, places.js) and gives pets something to do in
+// js/world/behaviors.js (or garden.js, places.js). tab: where it is sold. needs: what must be owned first.
+// Items with the same id as a place in places.js open that place.
 export const ITEMS = [
   { id: 'ball', name: 'Ball', price: 10, tab: 'room', say: 'A bouncy ball! Throw it and see who fetches.' },
   { id: 'bed', name: 'Cozy Bed', price: 10, tab: 'room', say: 'A cozy bed for naps.' },
@@ -14,6 +15,18 @@ export const ITEMS = [
   { id: 'tunnel', name: 'Tunnel', price: 30, tab: 'garden', needs: 'garden', say: 'A tunnel! In one end and out the other.' },
   { id: 'slide', name: 'Slide', price: 40, tab: 'garden', needs: 'garden', say: 'Wheee! A slide!' },
   { id: 'swing', name: 'Swing', price: 50, tab: 'garden', needs: 'garden', say: 'A swing, to go up, up, up.' },
+  { id: 'pond', name: 'Pond', price: 60, tab: 'pond', needs: 'garden', say: 'A duck pond! Come and meet the ducklings.' },
+  { id: 'pads', name: 'Lily Pads', price: 35, tab: 'pond', needs: 'pond', say: 'Lily pads! Hop, hop, hop across the water.' },
+  { id: 'boat', name: 'Sail Boat', price: 45, tab: 'pond', needs: 'pond', say: 'A little boat to sail around the pond.' },
+  { id: 'dive', name: 'Diving Board', price: 55, tab: 'pond', needs: 'pond', say: 'A diving board. Ready, steady, splash!' },
+  { id: 'farm', name: 'Farm', price: 80, tab: 'farm', needs: 'garden', say: 'A farm! Meet the hens, the sheep and the cow.' },
+  { id: 'mud', name: 'Mud Puddle', price: 30, tab: 'farm', needs: 'farm', say: 'Squishy, squashy mud!' },
+  { id: 'hay', name: 'Hay Stack', price: 45, tab: 'farm', needs: 'farm', say: 'A hay stack to climb up and jump off.' },
+  { id: 'tractor', name: 'Tractor', price: 65, tab: 'farm', needs: 'farm', say: 'Brum, brum! A tractor to drive.' },
+  { id: 'forest', name: 'Magic Forest', price: 100, tab: 'forest', needs: 'garden', say: 'A magic forest, full of fairies and singing mushrooms.' },
+  { id: 'bloom', name: 'Giant Flower', price: 50, tab: 'forest', needs: 'forest', say: 'A giant flower to curl up inside.' },
+  { id: 'cloud', name: 'Cloud', price: 60, tab: 'forest', needs: 'forest', say: 'A fluffy cloud that floats up into the sky.' },
+  { id: 'pot', name: 'Rainbow Pot', price: 70, tab: 'forest', needs: 'forest', say: 'A rainbow pot! What color will your pet turn?' },
 ];
 
 export const FOODS = [

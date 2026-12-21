@@ -6,6 +6,7 @@ import { ITEMS, FOODS, SEEDS } from '../../data/items.js';
 import { OUTFITS } from '../../data/outfits.js';
 import { TRICKS } from '../../data/tricks.js';
 import { SPECIES, COLLARS, NAMES } from '../../data/pets.js';
+import { PLACES, isPlace, SEASONS } from '../../data/places.js';
 import { BAL } from '../../data/balance.js';
 import { LINES, PET_LINES, coins, need as needCoins, caught as treatsCaught, kind as petKind, favorite, needsHearts } from '../../data/lines.js';
 import { adoptPrice, adopt, buy, buyOutfit, wear, knows, heartsOf, finishTreats } from '../core/rules.js';
@@ -15,10 +16,12 @@ import { Treats } from '../games/treats.js';
 import { tuck } from '../world/activities.js';
 import { plantSeed } from '../world/garden.js';
 import { startTrick } from '../world/tricks.js';
+import { BASES } from '../world/world.js';
+import { THINGS } from '../art/things.js';
+import { drawPostcard } from '../art/places.js';
 import * as sound from '../audio/sound.js';
 
-const TABS = [['room', 'home'], ['garden', 'garden'], ['clothes', 'dress']];
-const TAB_NAMES = { room: 'Room', garden: 'Garden', clothes: 'Dress up' };
+const TABS = [...PLACES.map((p) => [p.id, p.icon, p.id === 'forest' ? 'Forest' : p.name]), ['clothes', 'dress', 'Dress up']];
 const TRICK_POSE = { sit: 'sit', paw: 'paw', spin: 'joy', roll: 'tumble', flip: 'air', dance: 'dance' };
 
 const $ = (id) => document.getElementById(id);
@@ -105,12 +108,47 @@ export class UI {
 
   unlocked(item) { return !item.needs || this.state.owned.includes(item.needs); }
 
-  // The button that goes outside, or back in. It appears once there is a garden.
+  // The button that goes somewhere else. It appears once there is a garden, and becomes a map once there is more.
+  get placesOwned() { return this.state.owned.filter(isPlace); }
+
   showPlace() {
-    const to = !this.state.owned.includes('garden') ? null : this.world.place === 'room' ? 'garden' : 'home';
+    const n = this.placesOwned.length;
+    const to = !n ? null : n > 1 ? 'map' : this.world.place === 'room' ? 'garden' : 'home';
     if (this.placeTo === to) return;
     this.placeTo = to;
-    this.placeBtn.replaceChildren(...(to ? [button(to, to === 'home' ? 'Inside' : 'Garden', () => this.world.goTo(to === 'home' ? 'room' : 'garden'))] : []));
+    this.placeBtn.replaceChildren(...(to ? [button(to, { map: 'Map', home: 'Inside', garden: 'Garden' }[to], () => this.wayOut())] : []));
+  }
+
+  // Leave this place: straight through the door when there is only one way to go, else choose on the map.
+  wayOut() {
+    if (this.placesOwned.length > 1) { if (this.world.calm) this.openMap(); } else this.world.goTo(this.world.place === 'room' ? 'garden' : 'room');
+  }
+
+  // A postcard of every place. One that isn't bought yet shows its price and leads to the shop.
+  openMap() {
+    const { state, world } = this;
+    sound.play('tap');
+    const grid = el('div', 'map', ...PLACES.map((p) => {
+      const mine = p.id === 'room' || state.owned.includes(p.id);
+      const here = p.id === world.place;
+      const c = el('canvas', 'postcard');
+      const d = Math.min(2, devicePixelRatio || 1);
+      c.width = 300 * d;
+      c.height = 176 * d;
+      const x = c.getContext('2d');
+      x.scale(d, d);
+      drawPostcard(x, p.id, BASES[p.id], THINGS, 300, 176, world.season);
+      const card = el('button', `spot ${mine ? '' : 'locked'} ${here ? 'here' : ''}`, c, el('b', '', p.name), here ? el('span', 'youare', pic('pets', 44)) : mine ? null : el('span', 'lockup', pic('lock', 34), this.price(ITEMS.find((i) => i.id === p.id).price)));
+      card.dataset.place = p.id;
+      return onTap(card, () => {
+        sound.play('tap');
+        if (!mine) { this.openShop(null, p.id); return; }
+        this.closeSheet();
+        if (!here) world.goTo(p.id);
+      });
+    }));
+    this.openSheet(grid, { title: 'Where shall we go?', cls: 'wide' });
+    this.say(LINES.whereTo);
   }
 
   showCoins() { this.count.textContent = this.shown; }
@@ -148,6 +186,7 @@ export class UI {
       add(button('bath', 'Bath', () => w.startBath()), 'bath');
       add(button('play', 'Play', () => this.showTray('play')), 'play');
       add(button('sleep', 'Sleep', () => w.startSleep()), 'sleep');
+      add(button('vet', 'Vet', () => w.startVet()), 'vet');
     } else if (name === 'food') {
       back();
       for (const f of FOODS) this.draggable(add(button(f.id, f.name, null)), f.id, this.foodDrag(f.id));
@@ -298,6 +337,7 @@ export class UI {
     const w = this.world;
     if (kind === 'food' || kind === 'play') { sound.play('tap'); this.showTray(kind); } else if (kind === 'bath') w.startBath(a);
     else if (kind === 'sleep') w.startSleep(a);
+    else if (kind === 'vet') w.startVet(a);
     else { sound.play(a.voice); this.say(PET_LINES.rub, { name: a.pet.name }); }
   }
 
@@ -405,8 +445,8 @@ export class UI {
   }
 
   tabs(now) {
-    return el('div', 'tabs', ...TABS.map(([id, icon]) => {
-      const b = el('button', `tab ${id === now ? 'on' : ''}`, pic(icon, 64), el('b', '', TAB_NAMES[id]));
+    return el('div', 'tabs', ...TABS.map(([id, icon, name]) => {
+      const b = el('button', `tab ${id === now ? 'on' : ''}`, pic(icon, 64), el('b', '', name));
       return onTap(b, () => { sound.play('tap'); if (id === 'clothes') this.openWardrobe(); else this.openShop(null, id); });
     }));
   }
@@ -432,7 +472,7 @@ export class UI {
       card.dataset.item = item.id;
       onTap(card, () => {
         if (mine) { sound.play('tap'); this.say(item.say); return; }
-        if (!open) { sound.play('no'); this.say(LINES.gardenFirst); return; }
+        if (!open) { sound.play('no'); this.say(LINES[`${item.needs}First`]); return; }
         if (!ok) { need(item.price); return; }
         if (!on) { sound.play('tap'); this.say(item.say); this.openShop(item.id, tab); return; }
         buy(state, item.id);
@@ -675,6 +715,10 @@ export class UI {
       const b = el('button', `chip ${s.sleepyMinutes === m ? 'on' : ''}`, m ? `${m} min` : 'Off');
       return onTap(b, () => { s.sleepyMinutes = m; game.played = 0; for (const o of times.children) o.classList.toggle('on', o === b); save1(); });
     }));
+    const seasons = el('div', 'chips', ...['auto', ...SEASONS].map((id) => {
+      const b = el('button', `chip ${s.season === id ? 'on' : ''}`, id === 'auto' ? 'By the date' : id[0].toUpperCase() + id.slice(1));
+      return onTap(b, () => { s.season = id; for (const o of seasons.children) o.classList.toggle('on', o === b); this.world.newSeason(); save1(); });
+    }));
     const note = el('p', 'note');
     const act = (text, fn, cls = '') => onTap(el('button', `chip ${cls}`, text), fn);
     const file = el('input');
@@ -701,6 +745,7 @@ export class UI {
       toggle('sound', 'Sound effects'), toggle('music', 'Music'), toggle('voice', 'Spoken words'),
       el('div', 'line tall', el('span', '', 'Pets get sleepy after'), times),
       el('p', 'note', `When the time is up, the pets ask for bed. Once they are tucked in, they sleep for ${BAL.restMinutes} minutes.`),
+      el('div', 'line tall', el('span', '', 'Season'), seasons),
       resting ? el('div', 'line', el('span', '', 'Pets are resting'), act('Wake them now', () => { this.closeSheet(); game.endRest(); })) : null,
       names.length ? el('div', 'line tall', el('span', '', 'Names'), el('div', 'chips', ...names)) : null,
       el('div', 'line tall', el('span', '', 'Saved game'), el('div', 'chips',

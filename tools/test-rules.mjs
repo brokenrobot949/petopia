@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newState, adopt, adoptPrice, tick, care, buy, buyOutfit, wear, finishTreats, repair, heartsOf, plant, water, grow, ready, pickPlant, practice, knows } from '../js/core/rules.js';
+import { newState, adopt, adoptPrice, tick, care, buy, buyOutfit, wear, finishTreats, repair, heartsOf, plant, water, grow, ready, pickPlant, practice, knows, lay, pickEgg, finishGame, WISHES } from '../js/core/rules.js';
 import { BAL } from '../data/balance.js';
 import { ITEMS, FOODS, SEEDS } from '../data/items.js';
 import { OUTFITS, SLOTS } from '../data/outfits.js';
+import { PLACES, SEASONS, SEASON_THING, seasonOf } from '../data/places.js';
 import { TRICKS } from '../data/tricks.js';
 import { SPECIES, NAMES } from '../data/pets.js';
 import * as lines from '../data/lines.js';
@@ -138,7 +139,8 @@ const STAGE_1 = {
 
 test('a stage 1 save keeps everything and gains the new parts', () => {
   const s = repair(JSON.parse(JSON.stringify(STAGE_1)));
-  for (const k of ['coins', 'nextId', 'bestTreats', 'owned', 'settings']) assert.deepEqual(s[k], STAGE_1[k], k);
+  for (const k of ['coins', 'nextId', 'bestTreats', 'owned']) assert.deepEqual(s[k], STAGE_1[k], k);
+  assert.deepEqual(s.settings, { ...STAGE_1.settings, season: 'auto' });
   STAGE_1.pets.forEach((old, i) => { for (const k of ['id', 'species', 'coat', 'name', 'collar', 'favorite', 'foundFavorite', 'friend', 'wish']) assert.deepEqual(s.pets[i][k], old[k], k); });
   assert.deepEqual(s.clothes, []);
   assert.equal(s.place, 'room');
@@ -156,7 +158,91 @@ test('a stage 1 save keeps everything and gains the new parts', () => {
   assert.equal(back.pets[0].tricks.sit, 1);
 });
 
+// Exactly what version 0.2.1 wrote.
+const STAGE_2 = JSON.parse('{"v":2,"coins":123,"pets":[{"id":1,"species":"puppy","coat":1,"name":"Biscuit","collar":"#ef5d7a","favorite":"carrot","foundFavorite":false,"friend":33,"wish":"cuddle","wishIn":3,"queue":["food","bath","play","cuddle"],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":"cape"},"tricks":{"sit":3}},{"id":2,"species":"fox","coat":0,"name":"Maple","collar":"#3fa7d6","favorite":"carrot","foundFavorite":false,"friend":0,"wish":null,"wishIn":3,"queue":[],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":null},"tricks":{}}],"owned":["ball","garden","pool","piano"],"clothes":["cape","crown"],"place":"garden","plots":[{"seed":null,"stage":0,"dry":false,"wait":0},{"seed":"flower","stage":0,"dry":false,"wait":30},{"seed":null,"stage":0,"dry":false,"wait":0}],"nextId":3,"energy":2,"bestTreats":0,"restUntil":0,"seen":0,"settings":{"sound":true,"music":true,"voice":true,"sleepyMinutes":0}}');
+
+test('a stage 2 save keeps everything and gains the farm, the seasons and the rest', () => {
+  const s = repair(structuredClone(STAGE_2));
+  assert.deepEqual([...s.owned].sort(), [...STAGE_2.owned].sort());
+  assert.deepEqual([...s.clothes].sort(), [...STAGE_2.clothes].sort());
+  for (const k of ['coins', 'pets', 'place', 'plots', 'nextId', 'energy', 'bestTreats']) assert.deepEqual(s[k], STAGE_2[k], k);
+  assert.deepEqual(s.settings, { ...STAGE_2.settings, season: 'auto' });
+  assert.equal(s.nests.length, 3);
+  assert.deepEqual([s.eggs, s.chicks], [0, 0]);
+  s.coins = 999;
+  for (const id of ['pond', 'farm', 'forest', 'mud']) assert.ok(buy(s, id), id);
+  lay(s, 9999); pickEgg(s, 1);
+  s.place = 'farm';
+  s.settings.season = 'winter';
+  assert.deepEqual(repair(structuredClone(s)), repair(s), 'a stage 3 save comes back the same');
+  const back = repair(structuredClone(s));
+  assert.deepEqual([back.place, back.settings.season, back.eggs, back.nests], ['farm', 'winter', 1, s.nests]);
+});
+
+test('every place needs the garden, and its things need the place', () => {
+  const s = newState();
+  s.coins = 9999;
+  for (const p of ['pond', 'farm', 'forest']) assert.equal(buy(s, p), null, p);
+  buy(s, 'garden');
+  for (const i of ITEMS.filter((o) => o.needs && o.needs !== 'garden')) assert.equal(buy(s, i.id), null, i.id);
+  for (const p of ['pond', 'farm', 'forest']) assert.ok(buy(s, p), p);
+  for (const i of ITEMS.filter((o) => !s.owned.includes(o.id))) assert.ok(buy(s, i.id), i.id);
+});
+
+test('hens lay one egg at a time, only on the farm; every few eggs is a chick', () => {
+  const s = newState();
+  assert.deepEqual(lay(s, 9999), [], 'no farm, no eggs');
+  assert.equal(pickEgg(s, 0), null);
+  s.owned.push('garden', 'farm');
+  lay(s, 9999);
+  assert.deepEqual(s.nests, [0, 0, 0]);
+  assert.deepEqual(lay(s, 9999), [], 'waits to be collected');
+  let chicks = 0;
+  for (let n = 1; n <= 60; n++) {
+    const got = pickEgg(s, n % 3);
+    assert.equal(got.coins, BAL.eggCoins);
+    if (got.chick) chicks++;
+    assert.equal(pickEgg(s, n % 3), null, 'once each');
+    lay(s, 9999);
+  }
+  assert.equal(s.chicks, BAL.chickMax);
+  assert.equal(chicks, BAL.chickMax);
+});
+
+test('small games share their energy with the treat game', () => {
+  const s = newState();
+  adopt(s, 'puppy', 0, 'A');
+  const paid = Array.from({ length: 6 }, () => finishGame(s).coins);
+  assert.equal(paid[0], BAL.smallGame);
+  assert.equal(paid.at(-1), BAL.treatTired);
+  assert.equal(finishTreats(s, 999).coins, BAL.treatTired);
+});
+
+test('check-ups and bedtime are rare wishes, never close together', () => {
+  const s = newState();
+  const p = adopt(s, 'puppy', 0, 'A');
+  const seen = [];
+  const rng = seeded(5);
+  while (seen.length < 400) { for (const w of tick(s, 1, rng)) seen.push(w.wish); if (p.wish) care(s, p, p.wish, { rng }); }
+  const rare = seen.map((w, i) => (['vet', 'sleep'].includes(w) ? i : -1)).filter((i) => i >= 0);
+  for (let i = 1; i < rare.length; i++) assert.ok(rare[i] - rare[i - 1] > 3, `${rare[i - 1]} and ${rare[i]}`);
+  for (const w of WISHES) assert.ok(seen.includes(w), w);
+});
+
+test('the season follows the date, or stays where a grown-up put it', () => {
+  assert.deepEqual([0, 3, 6, 9, 11].map((m) => seasonOf('auto', m)), ['winter', 'spring', 'summer', 'autumn', 'winter']);
+  for (const s of SEASONS) { assert.equal(seasonOf(s, 6), s); assert.ok(SEASON_THING[s]); }
+  assert.ok(SEASONS.includes(seasonOf('monsoon', 6)));
+});
+
 test('damaged new parts are put right', () => {
+  const odd = repair({ ...structuredClone(STAGE_2), place: 'moon', nests: [-5, 'x'], eggs: -2, chicks: 900, settings: { season: 'monsoon' } });
+  assert.equal(odd.place, 'room');
+  assert.equal(odd.nests.length, 3);
+  assert.ok(odd.nests.every((n) => Number.isFinite(n) && n >= 0));
+  assert.ok(odd.eggs >= 0 && odd.chicks <= BAL.chickMax);
+  assert.equal(odd.settings.season, 'auto');
+  assert.equal(repair({ ...structuredClone(STAGE_2), place: 'farm' }).place, 'room', 'no farm, so back in the room');
   const raw = JSON.parse(JSON.stringify(STAGE_1));
   Object.assign(raw, { place: 'garden', clothes: ['cape', 'sword'], plots: [{ seed: 'bomb' }, { seed: 'flower', stage: 7, wait: -4 }, null] });
   raw.pets[0].wear = { head: 'cape', back: 'cape', face: 'glasses' };
@@ -242,7 +328,7 @@ function playthrough(seed) {
   const rng = seeded(seed);
   const s = newState();
   const p = adopt(s, 'puppy', 0, 'A', rng);
-  const takes = { food: 10, bath: 24, play: 16, cuddle: 8, sleep: 22 };
+  const takes = { food: 10, bath: 24, play: 16, cuddle: 8, sleep: 22, vet: 20 };
   let t = 0;
   let wishes = 0;
   const marks = {};
@@ -294,7 +380,8 @@ test('the game only asks for lines that exist', () => {
     for (const [, group, key] of code.matchAll(/\b(PET_LINES|LINES)\.(\w+)/g)) assert.ok(lines[group][key], `${relative(root, f)}: ${group}.${key}`);
     for (const line of code.split('\n')) if (/\bsay\(['"`]/.test(line)) assert.ok(line.includes('quiet: true'), `${relative(root, f)} says something that is not in data/lines.js`);
   }
-  for (const wish of ['food', 'bath', 'play', 'cuddle', 'sleep']) assert.ok(lines.PET_LINES[wish], wish);
+  for (const wish of WISHES) assert.ok(lines.PET_LINES[wish], wish);
+  for (const p of PLACES) { assert.ok(lines.LINES[p.line], p.id); if (ITEMS.some((i) => i.needs === p.id)) assert.ok(lines.LINES[`${p.id}First`], `${p.id}First`); }
 });
 
 test('every shipped file is in the offline list, and every listed file exists', () => {

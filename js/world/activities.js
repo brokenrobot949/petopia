@@ -69,15 +69,16 @@ export function startBath(w, a) {
   w.things.tub.drop = 1;
   a.run(bathTime(a, w), true);
   // Everyone else sits down to watch.
-  w.actors.filter((o) => o !== a).forEach((o, i) => o.run(watchBath(o, w, (i % 2 ? 1 : -1) * (i < 2 ? 360 : 490), i < 2 ? 690 : 640), true));
+  w.actors.filter((o) => o !== a).forEach((o, i) => o.run(watchCare(o, w, (i % 2 ? 1 : -1) * (i < 2 ? 360 : 490), i < 2 ? 690 : Math.max(640, w.edge)), true));
   w.say(PET_LINES.inBath, { name: a.pet.name });
 }
 
-function* watchBath(o, w, x, y) {
+// The others sit down and watch a bath or a check-up.
+export function* watchCare(o, w, x, y) {
   yield* o.walkTo(x, y, 1.4);
   o.dir = -Math.sign(x);
   o.setAct('watch');
-  while (w.bath) yield;
+  while (w.bath || w.vet) yield;
 }
 
 function* bathTime(a, w) {
@@ -192,7 +193,7 @@ export function startSleep(w, first) {
   w.waking = false;
   sound.setTune('night');
   const order = [first, ...w.actors.filter((o) => o !== first)];
-  const spots = [...RUG_SPOTS];
+  const spots = RUG_SPOTS.map(([x, y]) => [x, Math.max(y, w.edge)]);
   let bed = w.has('bed');
   order.forEach((a, i) => {
     const spot = bed ? null : spots.shift();
@@ -273,12 +274,12 @@ export function wakeUp(w) {
   w.waking = true;
   w.night = 0;
   w.mode = 'free';
-  sound.setTune('day');
+  sound.setTune(w.tune);
   sound.play('bird');
   w.say(LINES.goodMorning);
 }
 
-// ---------- in and out of the garden, and photos ----------
+// ---------- from place to place, and photos ----------
 
 export function* leave(a, out, i) {
   yield* a.walkTo(out.x + (i ? (i % 2 ? 34 : -20) : 0), 612 + i * 5, 2.6);

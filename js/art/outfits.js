@@ -82,6 +82,31 @@ export const OUTFIT_ART = {
     ctx.fillStyle = '#ef5d7a'; heart(ctx, 0, -8, 10); ctx.fill();
     ctx.fillStyle = '#fff'; star(ctx, -26, -6, 6 + sin(t * 3) * 3, 0, 0.3, 4); ctx.fill();
   },
+  woolly(ctx) {
+    const line = '#2f6480';
+    ctx.beginPath(); ctx.moveTo(-56, 12); ctx.bezierCurveTo(-58, -56, 58, -56, 56, 12); ctx.closePath(); ink(ctx, '#6cc4ee', line, 3.5);
+    ctx.save(); ctx.clip(); ctx.fillStyle = '#ffffff'; for (const x of [-36, -12, 12, 36]) { heart(ctx, x, -18, 8); ctx.fill(); } ctx.fillStyle = '#ef6d86'; ctx.fillRect(-60, -40, 120, 7); ctx.restore();
+    rr(ctx, -62, 0, 124, 25, 12); ink(ctx, '#ffffff', line, 3.5);
+    ctx.strokeStyle = 'rgba(47,100,128,0.3)'; ctx.lineWidth = 3; for (let x = -46; x < 50; x += 13) { ctx.beginPath(); ctx.moveTo(x, 5); ctx.lineTo(x, 20); ctx.stroke(); }
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; ell(ctx, cos(a) * 12, -48 + sin(a) * 12, 9); ink(ctx, null, line, 3); }
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; ell(ctx, cos(a) * 12, -48 + sin(a) * 12, 9); ctx.fillStyle = '#ffffff'; ctx.fill(); } ell(ctx, 0, -48, 12); ctx.fill();
+  },
+  straw(ctx) {
+    const line = '#a5752c';
+    ell(ctx, 0, 8, 88, 20); ink(ctx, '#f7d984', line, 3.5);
+    ctx.beginPath(); ctx.moveTo(-46, 6); ctx.bezierCurveTo(-46, -48, 46, -48, 46, 6); ctx.quadraticCurveTo(0, 18, -46, 6); ctx.closePath(); ink(ctx, '#fbe39b', line, 3.5);
+    ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(165,117,44,0.3)'; ctx.lineWidth = 3; for (let x = -60; x < 70; x += 14) { ctx.beginPath(); ctx.moveTo(x, -50); ctx.lineTo(x - 18, 16); ctx.moveTo(x - 18, -50); ctx.lineTo(x, 16); ctx.stroke(); } ctx.strokeStyle = '#ef6d86'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(-50, -4); ctx.quadraticCurveTo(0, 10, 50, -4); ctx.stroke(); ctx.restore();
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; ell(ctx, 34 + cos(a) * 11, -4 + sin(a) * 11, 6.5); ink(ctx, '#ffffff', 'rgba(120,90,110,0.45)', 1.2); } ell(ctx, 34, -4, 7.5); ink(ctx, '#ffcf4d', '#b98a2c', 1.5);
+  },
+  unicorn(ctx, t) {
+    ctx.save(); ctx.translate(10, 8); ctx.rotate(0.16);
+    const horn = () => { ctx.beginPath(); ctx.moveTo(-17, 0); ctx.lineTo(0, -92); ctx.lineTo(17, 0); ctx.quadraticCurveTo(0, 8, -17, 0); ctx.closePath(); };
+    horn(); ink(ctx, '#fff0b8', '#c08f35', 3.5);
+    ctx.save(); horn(); ctx.clip(); ctx.lineWidth = 8; ['#ffb3d1', '#ffd98a', '#b8e6c0', '#a9d6ff', '#d5bcff'].forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(-24, -4 - i * 18); ctx.lineTo(24, -18 - i * 18); ctx.stroke(); }); ctx.restore();
+    ctx.fillStyle = '#fff'; star(ctx, 14, -80, 9 + sin(t * 4) * 4, 0, 0.3, 4); ctx.fill();
+    ctx.restore();
+    for (const [x, y, c] of [[-34, 6, '#ffb3d1'], [-16, 12, '#d5bcff'], [32, 9, '#a9d6ff'], [46, 4, '#ffb3d1']]) { for (let i = 0; i < 5; i++) { const a = i * 1.257 + x; ell(ctx, x + cos(a) * 7, y + sin(a) * 7, 6); ink(ctx, c, 'rgba(120,80,130,0.5)', 1.5); } ell(ctx, x, y, 4.5); ink(ctx, '#ffe07a'); }
+  },
 
   // ---- face ----
   glasses(ctx) {
@@ -142,6 +167,7 @@ export const OUTFIT_ART = {
 // How to fit each one in a button: middle x, middle y, and width.
 const FIT = {
   bow: [34, 0, 86], daisies: [0, 0, 140], party: [0, -42, 112], wizard: [0, -42, 136], crown: [0, -22, 116],
+  woolly: [0, -18, 138], straw: [0, -8, 184], unicorn: [6, -36, 134],
   glasses: [0, 0, 126], shades: [0, 0, 152], scarf: [-4, 32, 112], bowtie: [2, 18, 108], bell: [2, 26, 108], cape: [-24, -8, 172], wings: [-42, -60, 150],
 };
 

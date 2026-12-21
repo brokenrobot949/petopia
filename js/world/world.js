@@ -1,25 +1,28 @@
-// The room: holds the pets and furniture, draws everything, and turns touches into actions.
-// World units: the room is 900 tall, x = 0 is the middle, the wall meets the floor at y = 500.
+// The world: holds the pets and the things around them, draws everything, and turns touches into actions.
+// World units: every place is 900 tall, x = 0 is the middle, the wall meets the floor at y = 500.
 import { TAU, rand, clamp, lerp, ell, ink, heart, star } from '../art/draw.js';
 import { THINGS, PIANO_KEYS, drawRoomBase, drawBird, drawButterfly, drawBall, drawSoap, drawSponge, drawFood, paw } from '../art/things.js';
 import { drawGardenBase, drawSky, drawStars } from '../art/garden.js';
+import { drawPondBase, drawFarmBase, drawForestBase, drawGlow } from '../art/places.js';
+import { drawFalling } from '../art/outside.js';
 import { drawIcon } from '../art/icons.js';
 import { care } from '../core/rules.js';
 import { ITEMS } from '../../data/items.js';
+import { placeOf, isPlace, seasonOf, SEASON_THING } from '../../data/places.js';
 import { LINES, PET_LINES } from '../../data/lines.js';
 import { Actor } from './actor.js';
 import { USE, nextIdle, hello } from './behaviors.js';
 import * as act from './activities.js';
 import { tapPlot, shakeTree, updateGarden, plotNeeds } from './garden.js';
+import { tapPlace, tapSmall, asked, looksOn, feedFriend, settle, updatePlaces, smallOnes, drawFairies, placeNeeds } from './places.js';
+import { startVet, holdTool, drawVet } from './vet.js';
 import { trace, drawLesson } from './tricks.js';
 import * as sound from '../audio/sound.js';
 
-const ALWAYS = {
-  room: ['window', 'rug', 'lamp', 'plant', 'water'],
-  garden: ['home', 'tree', 'plot0', 'plot1', 'plot2'],
-};
-const TOYS = new Set(['box', 'piano', 'trampoline', 'tower', 'fish', 'pool', 'tunnel', 'slide', 'swing']);
-const SOLO = new Set(['bed', 'water', 'box', 'piano', 'trampoline', 'tower', 'pool', 'tunnel', 'slide', 'swing']); // room for one pet at a time
+export const BASES = { room: drawRoomBase, garden: drawGardenBase, pond: drawPondBase, farm: drawFarmBase, forest: drawForestBase };
+const RIDES = ['box', 'piano', 'trampoline', 'tower', 'pool', 'tunnel', 'slide', 'swing', 'pads', 'boat', 'dive', 'mud', 'hay', 'tractor', 'cloud', 'pot', 'bloom', ...Object.values(SEASON_THING)];
+const TOYS = new Set(['fish', ...RIDES]);
+const SOLO = new Set(['bed', 'water', ...RIDES, 'shroom0', 'shroom1', 'shroom2', 'shroom3', 'shroom4']); // room for one pet at a time
 const CONFETTI = ['#ff7d96', '#ffd65c', '#6cc4ee', '#8ddb86', '#b79bff'];
 const tabOf = (id) => ITEMS.find((i) => i.id === id).tab;
 const FLY_COLORS = ['#ffb04d', '#ff8fb8', '#8fb8ff', '#b79bff'];
@@ -37,7 +40,7 @@ export class World {
     this.game = game;      // { state, ui, changed() }
     this.t = 0;
     this.sharpness = 2;    // most screen pixels per unit; lowered on slow tablets
-    this.mode = 'idle';    // idle (start screen), free, bath, sleep, game
+    this.mode = 'idle';    // idle (start screen), free, bath, vet, sleep, game
     this.night = 0;
     this.nightNow = 0;
     this.cam = { x: 0, y: 450, z: 1 };
@@ -55,27 +58,38 @@ export class World {
     this.birdIn = 9;
     this.bird = { x: 0, y: 0, t: 0, here: 0 };
     this.sayFn = () => {};
-    this.moving = null;    // on the way to the garden or back
+    this.moving = null;    // on the way to another place
     this.posing = null;    // having a photo taken
     this.lesson = null;    // learning a trick
     this.show = null;      // tricks done in a row
+    this.vet = null;       // a check-up
+    this.hunt = null;      // looking for the ducklings
+    this.song = null;      // playing the mushroom song
+    this.chicks = [];
+    this.fairies = [];
     this.resize();
     this.refresh();
+    settle(this);
   }
 
   get place() { return this.game.state.place; }
-  // How far back pets wander. In the garden they keep clear of the planters, so those can be tapped.
-  get front() { return this.place === 'garden' ? 695 : 615; }
+  get outdoors() { return this.place !== 'room'; }
+  // How far back pets wander, and the furthest back they can walk.
+  get front() { return placeOf(this.place).front; }
+  get edge() { return placeOf(this.place).edge; }
+  get season() { return seasonOf(this.game.state.settings.season, new Date().getMonth()); }
+  get tune() { return this.place === 'forest' ? 'forest' : 'day'; }
 
   // Start again with another child's pets.
   reset() {
     for (const a of this.actors) a.run(null);
     Object.assign(this, {
       mode: 'idle', night: 0, nightNow: 0, actors: [], selected: null, things: {}, particles: [], soap: [], soapParty: null,
-      floorFood: [], heldFood: null, ball: null, fly: null, bath: null, moving: null, posing: null, lesson: null, show: null,
+      floorFood: [], heldFood: null, ball: null, fly: null, bath: null, moving: null, posing: null, lesson: null, show: null, vet: null,
     });
     this.refresh();
     this.resize();
+    settle(this);
   }
 
   get ui() { return this.game.ui; }
@@ -99,16 +113,15 @@ export class World {
     const vh = vw / aspect;
     this.k = clamp(vw / 1200, 1, 1.22);
     this.reach = Math.min(vw / 2 - 95, 640 * this.k);
-    this.view = { x0: -vw / 2, y0: -(vh - 900) * 0.6, w: vw, h: vh, k: this.k, door: this.game.state.owned.includes('garden') };
+    this.view = { x0: -vw / 2, y0: -(vh - 900) * 0.6, w: vw, h: vh, k: this.k, door: this.game.state.owned.includes('garden'), season: this.season };
     const b = this.base.getContext('2d');
     const s = this.base.width / vw;
     b.setTransform(s, 0, 0, s, -this.view.x0 * s, -this.view.y0 * s);
-    const garden = this.place === 'garden';
-    (garden ? drawGardenBase : drawRoomBase)(b, this.view);
+    BASES[this.place](b, this.view);
     for (const id in this.things) this.things[id].x = THINGS[id].x * this.k;
     const win = THINGS.window;
-    this.bird.x = garden ? -176 * this.k : win.x * this.k + 62;
-    this.bird.y = garden ? 412 : win.y + 2;
+    // Where the bird sits: the window sill, the fence, or on top of the signpost
+    [this.bird.x, this.bird.y] = this.place === 'room' ? [win.x * this.k + 62, win.y + 2] : this.place === 'garden' ? [-176 * this.k, 412] : [THINGS.path.x * this.k, 346];
   }
 
   makeThing(id) {
@@ -121,15 +134,24 @@ export class World {
       th.size = [0.2, 0.55, 1][th.plot.stage];
       th.can = 0;
     }
+    if (id.startsWith('nest')) th.i = Number(id[4]);
     return th;
+  }
+
+  // A grown-up picked another season.
+  newSeason() {
+    for (const id of Object.values(SEASON_THING)) if (this.things[id]) { for (const a of this.actors) if (a.using === id || a.going === id) a.run(null); delete this.things[id]; }
+    this.refresh();
+    this.resize();
   }
 
   // Match the room to the saved game: furniture owned and pets adopted.
   refresh() {
     const { state } = this.game;
-    const here = state.owned.filter((id) => id !== 'garden' && (id === 'ball' || tabOf(id) === this.place));
+    const here = state.owned.filter((id) => !isPlace(id) && (id === 'ball' || tabOf(id) === this.place));
     if (this.place === 'room' && state.owned.includes('garden')) here.push('door');
-    for (const id of [...ALWAYS[this.place], ...here]) {
+    if (this.place === 'garden') here.push(SEASON_THING[this.season]);
+    for (const id of [...placeOf(this.place).always, ...here]) {
       if (id === 'ball') this.ball ||= { x: 110, y: 720, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, held: false, carrier: null };
       else this.things[id] ||= this.makeThing(id);
     }
@@ -150,10 +172,10 @@ export class World {
   actorOf(pet) { return this.actors.find((a) => a.pet === pet); }
 
   addThing(id) {
-    if (id === 'garden') { // a door appears in the wall, and everyone runs to look
+    if (isPlace(id)) { // everyone runs to look (the first time, through a new door in the wall)
       this.refresh();
       this.resize();
-      this.goTo('garden');
+      this.goTo(id);
       return;
     }
     if (id !== 'ball' && tabOf(id) !== this.place) this.setPlace(tabOf(id));
@@ -189,29 +211,33 @@ export class World {
 
   // ---------- in and out ----------
 
-  // Everyone runs to the door, the picture closes like an eye, and opens again on the other side.
+  // Everyone runs to the way out, the picture closes like an eye, and opens again somewhere else.
   goTo(place) {
     if (!this.calm || place === this.place) return;
     this.dropFood(true);
-    const out = this.things[this.place === 'room' ? 'door' : 'home'];
+    const out = this.wayOut;
     this.moving = { to: place, t: 0, done: false, x: out.x, y: out.y - 110 };
     out.opening = true;
     this.actors.forEach((a, i) => a.run(act.leave(a, out, i), true));
     this.ui.showTray('none');
     sound.play('click');
-    this.say(place === 'garden' ? LINES.outside : LINES.inside);
+    this.say(LINES[placeOf(place).line]);
   }
+
+  get wayOut() { return this.things[placeOf(this.place).out]; }
 
   setPlace(place) {
     for (const a of this.actors) a.run(null);
     if (this.ball) Object.assign(this.ball, { carrier: null, held: false, x: 150, y: 728, z: 0, vx: 0, vy: 0, vz: 0 });
     this.game.state.place = place;
+    sound.setTune(this.tune);
     Object.assign(this, { things: {}, floorFood: [], fly: null, flyIn: 5, soap: [], soapParty: null, particles: this.particles.filter((p) => p.type === 'coin') });
     this.refresh();
     this.resize();
-    const from = this.things[place === 'room' ? 'door' : 'home'];
+    settle(this);
+    const from = this.wayOut;
     this.actors.forEach((a, i) => {
-      Object.assign(a, { x: from.x + i * 12, y: 612 + i * 5, z: 0, floorZ: 0, hopZ: 0, den: null, exit: null });
+      Object.assign(a, { x: from.x + i * 12, y: 612 + i * 5, z: 0, floorZ: 0, hopZ: 0, den: null, exit: null, swim: false });
       a.run(act.arrive(a, this, i), 'told');
     });
     this.game.changed();
@@ -223,7 +249,7 @@ export class World {
     if (m.t > 1.35 && !m.done) {
       m.done = true;
       this.setPlace(m.to);
-      const th = this.things[m.to === 'room' ? 'door' : 'home'];
+      const th = this.wayOut;
       Object.assign(m, { x: th.x, y: th.y - 110 });
     }
     if (m.t > 2) { this.moving = null; this.ui.showTray('main'); }
@@ -343,7 +369,7 @@ export class World {
     if (!f || cancel) return;
     const h = a.head();
     if (Math.hypot(f.x - h.x, f.y - h.y) < 165 * a.s && a.z === 0) a.run(act.eatFromHand(a, this, f.id), true);
-    else this.tossFood(f.id, f.x, f.y, a);
+    else if (!feedFriend(this, f)) this.tossFood(f.id, f.x, f.y, a);
   }
 
   // Food let go anywhere else lands on the floor, and the pet trots over to it.
@@ -359,12 +385,14 @@ export class World {
 
   startBath(a = this.helper('bath')) { if (!this.calm) return; this.selected = a; act.startBath(this, a); this.ui.showTray('none'); }
   endBath() { this.bath = null; this.mode = 'free'; this.ui.showTray('main'); }
+  startVet(a = this.helper('vet')) { if (!this.calm) return; this.selected = a; startVet(this, a); this.ui.showTray('none'); }
+  endVet() { this.vet = null; this.mode = 'free'; this.ui.showTray('main'); }
   startBubbles(a = this.helper('play')) { if (!this.calm) return; this.selected = a; act.startBubbles(this, a); }
   startSleep(a = this.helper('sleep')) { if (!this.calm) return; act.startSleep(this, a); this.ui.showTray('sleep'); }
   wakeUp() { act.wakeUp(this); this.ui.showTray('main'); }
   allAsleep() { return this.mode === 'sleep' && this.actors.every((a) => a.act === 'sleep'); }
 
-  useThing(id, x) {
+  useThing(id, x, y) {
     const th = this.things[id];
     th.wig = 1;
     if (id === 'lamp') { th.on = !th.on; sound.play('click'); }
@@ -373,11 +401,11 @@ export class World {
     if (id === 'lights') { th.set = (th.set || 0) + 1; sound.play('sparkle'); return; }
     if (id === 'fish') sound.play('bubble');
     if (id === 'box') sound.play('rustle');
-    if (id === 'door') { this.goTo('garden'); return; }
-    if (id === 'home') { this.goTo('room'); return; }
+    if (id === 'door' || id === 'home' || id === 'path') { this.ui.wayOut(); return; }
     if (id === 'tree') { shakeTree(this, th); return; }
     if (th.plot) { tapPlot(this, th.i); return; }
     if (th.push > 0) { th.push = Math.min(0.85, th.push + 0.16); sound.play('whee'); return; } // push the swing higher
+    if (tapPlace(this, id, th, x, y)) return;
     this.sendTo(id, x);
   }
 
@@ -434,12 +462,13 @@ export class World {
 
   showsBubble(a) {
     if (this.mode === 'sleep') return a.wantsTuck ? 'blanket' : null;
-    return this.mode === 'free' && a.pet.wish && a.busy !== true && !this.soapParty && !this.posing && !this.moving ? a.pet.wish : null;
+    return this.mode === 'free' && a.pet.wish && a.busy !== true && !this.soapParty && !this.posing && !this.moving && !this.hunt && !this.song ? a.pet.wish : null;
   }
 
   // Returns a gesture { move, up } for the rest of the touch.
   down(x, y) {
     if (this.mode === 'game') return this.treats.down(x, y);
+    if (this.mode === 'vet') return holdTool(this, x, y);
     if (this.mode === 'bath') {
       let px = x;
       let py = y;
@@ -462,13 +491,16 @@ export class World {
     const soap = this.soap.find((s) => Math.hypot(s.x - x, s.y - y) < s.r + 24);
     if (soap) { this.popSoap(soap); return this.popDrag(); }
     for (const a of front) if (this.showsBubble(a) && this.inBubble(a, x, y)) { this.selected = a; this.ui.grant(a.pet.wish, a); return null; }
+    const wanted = asked(this, x, y);
+    if (wanted) { this.useThing(wanted, x, y); return null; }
     if (this.ball && !this.ball.carrier && Math.hypot(this.ball.x - x, this.ball.y - this.ball.z - 30 - y) < 62) return this.grabBall(x, y);
     const a = front.find((o) => o.hit(x, y));
     if (a) return this.pat(a, x, y);
     if (this.fly && Math.hypot(this.fly.x - x, this.fly.y - y) < 60) { this.fly.scare = 1; sound.play('sparkle'); return null; }
+    if (tapSmall(this, x, y)) return null;
     const id = this.thingAt(x, y);
     if (id === 'piano') return this.playKeys(x);
-    if (id && id !== 'rug') { this.useThing(id, x); return null; }
+    if (id && id !== 'rug') { this.useThing(id, x, y); return null; }
     if (y > 560) {
       const h = this.helper(null, x);
       if (this.free(h)) { this.selected = h; h.run(this.come(h, x, y), 'told'); }
@@ -479,7 +511,7 @@ export class World {
   }
 
   *come(a, x, y) {
-    yield* a.walkTo(x, clamp(y, 612, 742), 1.5);
+    yield* a.walkTo(x, clamp(y, this.edge, 742), 1.5);
     yield* a.hold('joy', 0.7);
     yield* a.hold('sit', 1);
   }
@@ -489,9 +521,16 @@ export class World {
     return Math.hypot(b.x - x, b.y - y) < 80;
   }
 
+  // Is this spot on the thing? Some things move about (ox, oy).
+  over(t, x, y, room = 0) {
+    const h = THINGS[t.id].hit;
+    const [px, py] = [t.x + (t.ox || 0), t.y - (t.oy || 0)];
+    return x > px + h[0] - room && x < px + h[2] + room && y > py + h[1] - 12 - room && y < py + h[3] + 12 + room;
+  }
+
   thingAt(x, y) {
     return Object.values(this.things)
-      .filter((t) => { const h = THINGS[t.id].hit; return x > t.x + h[0] && x < t.x + h[2] && y > t.y + h[1] - 12 && y < t.y + h[3] + 12; })
+      .filter((t) => !t.leaving && t.id !== 'tub' && t.id !== 'table' && this.over(t, x, y)) // the tub and the table are only for bath time and check-ups
       .sort((a, b) => (THINGS[a.id].flat ? 0 : 1) - (THINGS[b.id].flat ? 0 : 1) || a.y - b.y).pop()?.id;
   }
 
@@ -585,6 +624,10 @@ export class World {
     if (this.posing) this.updatePhoto(dt);
     if (this.lesson && this.lesson.a.script !== this.lesson.script) this.lesson = null;
     if (this.place === 'garden') updateGarden(this, dt);
+    updatePlaces(this, dt);
+    // Whatever stands in the middle at the front makes room when everyone looks at one pet.
+    const busy = ['bath', 'vet', 'sleep'].includes(this.mode) || this.posing || this.lesson;
+    for (const th of Object.values(this.things)) if (th.y > 725 && Math.abs(th.x) < 60 && !['rug', 'tub', 'table'].includes(th.id)) th.tuck = clamp((th.tuck || 0) + (busy ? dt : -dt) * 3, 0, 1);
     for (const th of Object.values(this.things)) {
       th.open = clamp(th.open + (th.opening ? 2.5 : -2) * dt, 0, 1);
       th.wig = Math.max(0, th.wig - dt * 1.3);
@@ -592,22 +635,23 @@ export class World {
       for (let i = 0; i < PIANO_KEYS; i++) th.keys[i] = Math.max(0, th.keys[i] - dt);
       if (th.drop > 0) {
         const before = th.drop;
-        th.drop = Math.max(0, th.drop - dt * (th.id === 'tub' ? 1.6 : 0.95));
+        th.drop = Math.max(0, th.drop - dt * (th.id === 'tub' || th.id === 'table' ? 1.6 : 0.95));
         if (before > 0.8 && th.drop <= 0.8) sound.play('bonk');
       }
       if (th.leaving) { th.gone = (th.gone || 0) + dt * 2; if (th.gone > 1) delete this.things[th.id]; }
     }
 
     for (const a of this.actors) {
-      if (!a.script && this.mode !== 'bath') {
+      if (!a.script && this.mode !== 'bath' && this.mode !== 'vet') {
         // Leftover food (dropped before a bath or bedtime, say) never goes to waste.
         const snack = this.mode === 'free' && this.floorFood.find((f) => !f.eater?.script || f.eater === a);
         if (snack) a.run(act.eatFromFloor(a, this, snack.id, snack), 'told');
+        else if (this.song || this.hunt) a.run(looksOn(a, this), 'told');
         else nextIdle(a, this);
       }
       a.update(dt);
       const bathing = this.bath?.a === a;
-      if (!bathing) a.dirt = lerp(a.dirt, a.pet.wish === 'bath' ? 0.85 : 0, 1 - Math.exp(-dt * 1.5));
+      if (!bathing) a.dirt = lerp(a.dirt, a.pet.wish === 'bath' || a.muddy > 0 ? 0.85 : 0, 1 - Math.exp(-dt * 1.5));
     }
     if (this.ball) this.updateBall(dt);
     for (const f of this.floorFood) {
@@ -617,8 +661,8 @@ export class World {
     this.updateSoap(dt);
     this.spreadBubbles(dt);
 
-    // Camera moves in close for bath time.
-    const close = this.mode === 'bath' && this.bath.phase !== 'in';
+    // Camera moves in close for bath time and check-ups.
+    const close = (this.mode === 'bath' && this.bath.phase !== 'in') || (this.mode === 'vet' && this.vet.phase !== 'in');
     const r = 1 - Math.exp(-dt * 3);
     this.cam.z = lerp(this.cam.z, close ? 1.32 : 1, r);
     const halfW = this.view.w / 2 / this.cam.z;
@@ -655,7 +699,7 @@ export class World {
   }
 
   // Where butterflies come from and go home to.
-  get nest() { return { x: this.things[this.place === 'garden' ? 'tree' : 'window'].x, y: 250 }; }
+  get nest() { const from = this.things.window || this.things.tree || this.things.oak; return { x: from ? from.x : 560 * this.k, y: 250 }; }
 
   updateVisitors(dt) {
     const bird = this.bird;
@@ -763,13 +807,15 @@ export class World {
     const paint = (th, layer) => {
       ctx.save();
       const lift = th.drop > 0 ? bounce(1 - th.drop) * 620 : 0;
-      ctx.translate(th.x + (th.gone ? th.gone * th.gone * -1400 : 0), th.y - (th.id === 'lights' ? -lift * 0.2 : lift));
+      ctx.translate(th.x + (th.ox || 0) + (th.gone ? th.gone * th.gone * -1400 : 0), th.y - (th.id === 'lights' ? -lift * 0.2 : lift));
+      if (th.tuck > 0) ctx.scale(1 - th.tuck, 1 - th.tuck);
       THINGS[th.id][layer](ctx, th, t + th.x, night, v);
       ctx.restore();
     };
     const things = Object.values(this.things);
-    const garden = this.place === 'garden';
-    if (garden) drawSky(ctx, v, t, night);
+    const forest = this.place === 'forest';
+    if (this.outdoors && !forest) drawSky(ctx, v, t, night);
+    if (forest) drawGlow(ctx, v, t);
     for (const id of ['window', 'door']) if (this.things[id]) paint(this.things[id], 'back');
     if (this.bird.t > 0.03) drawBird(ctx, this.bird.x + (1 - this.bird.t) * 90, this.bird.y - (1 - this.bird.t) * 170, t, this.bird.here > 0 ? 1 : 0);
     for (const th of things) if (THINGS[th.id].flat) paint(th, 'back');
@@ -780,9 +826,8 @@ export class World {
       if (d.flat || d.wall) continue;
       items.push([th.y, () => paint(th, 'back')]);
       if (d.front) items.push([th.y + 0.5, () => paint(th, 'front')]);
-      const need = this.mode === 'free' && !this.posing && plotNeeds(th);
-      if (need) items.push([th.y + 0.6, () => this.drawBadge(ctx, th, need)]);
     }
+    items.push(...smallOnes(ctx, this));
     for (const a of this.actors) items.push([a.y + 0.2, () => a.draw(ctx)]);
     for (const f of this.floorFood) items.push([f.y + 1, () => {
       ell(ctx, f.x, f.y, 26 * f.size, 7 * f.size); ctx.fillStyle = 'rgba(90,50,60,0.18)'; ctx.fill();
@@ -797,15 +842,19 @@ export class World {
     }
     items.sort((p, q) => p[0] - q[0]);
     for (const it of items) it[1]();
+    if (this.mode === 'free' && !this.posing) for (const th of things) { const need = this.needs(th); if (need) this.drawBadge(ctx, th, need); }
     if (this.fly) drawButterfly(ctx, this.fly.x, this.fly.y, this.fly.t, this.fly.color);
+    drawFairies(ctx, this);
+    if (this.outdoors && !forest) drawFalling(ctx, v, t, this.season);
     if (this.bath && this.bath.phase !== 'out' && this.bath.phase !== 'in') this.drawBathTools(ctx);
+    if (this.vet) drawVet(ctx, this);
 
     // Night falls over everything; lamps glow through it.
     if (night > 0.01) {
       ctx.fillStyle = `rgba(38,30,98,${0.5 * night})`;
       ctx.fillRect(v.x0 - 10, v.y0 - 10, v.w + 20, v.h + 20);
     }
-    const l = garden ? night > 0.02 && this.things.home : this.things.lamp.on && this.things.lamp;
+    const l = this.outdoors ? night > 0.02 && (this.things.home || this.things.oak) : this.things.lamp.on && this.things.lamp;
     if (l) {
       const g = ctx.createRadialGradient(l.x, l.y - 280, 20, l.x, l.y - 280, 330);
       g.addColorStop(0, `rgba(255,222,140,${0.2 + night * 0.4})`);
@@ -813,7 +862,7 @@ export class World {
       ctx.fillStyle = g;
       ctx.fillRect(l.x - 340, l.y - 620, 680, 680);
     }
-    if (garden && night > 0.02) drawStars(ctx, v, t, night);
+    if (this.outdoors && night > 0.02) drawStars(ctx, v, t, night);
     if (this.things.lights) paint(this.things.lights, 'back');
     for (const s of this.soap) { ctx.save(); ctx.translate(s.x, s.y); drawSoap(ctx, s.r, t + s.o); ctx.restore(); }
     const wishing = this.actors.filter((a) => this.showsBubble(a));
@@ -825,13 +874,20 @@ export class World {
     if (this.posing?.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${this.posing.flash})`; ctx.fillRect(v.x0 - 10, v.y0 - 10, v.w + 20, v.h + 20); }
   }
 
-  // A round badge over a planter: plant, water or pick.
-  drawBadge(ctx, th, icon) {
-    const y = th.y - (th.plot.seed ? [128, 150, 206][th.plot.stage] : 112) + Math.sin(this.t * 4 + th.x) * 5;
-    ell(ctx, th.x, y, 33);
+  // What the badge above something shows, if it has one: { icon, y }.
+  needs(th) {
+    const icon = th.plot && plotNeeds(th);
+    return icon ? { icon, y: -(th.plot.seed ? [128, 150, 206][th.plot.stage] : 112) } : placeNeeds(this, th);
+  }
+
+  // A round badge: plant, water, pick, or play a game.
+  drawBadge(ctx, th, { icon, y: up }) {
+    const x = th.x + (th.ox || 0);
+    const y = th.y + up + Math.sin(this.t * 4 + th.x) * 5;
+    ell(ctx, x, y, 33);
     ink(ctx, icon === 'pick' ? '#fff0b8' : '#fffdf8', 'rgba(122,85,104,0.55)', 3);
     ctx.save();
-    ctx.translate(th.x, y);
+    ctx.translate(x, y);
     drawIcon(ctx, icon, 46, this.t);
     ctx.restore();
   }
@@ -954,6 +1010,8 @@ export class World {
         case 'sparkle': star(ctx, 0, 0, 15 * z, 0, 0.3, 4); ink(ctx, '#ffffff', '#9fd8f5', 2); break;
         case 'crumb': ell(ctx, 0, 0, 5 * z, 4 * z); ink(ctx, '#d99c58'); break;
         case 'drop': ell(ctx, 0, 0, 5 * z, 7 * z); ink(ctx, '#8ed6f7', '#ffffff', 1.5); break;
+        case 'bit': ell(ctx, 0, 0, 10 * z, 5 * z); ctx.fillStyle = p.color; ctx.fill(); break;
+        case 'puff': ell(ctx, 0, 0, 13 + u * 16); ctx.fillStyle = 'rgba(235,235,245,0.85)'; ctx.fill(); break;
         case 'dirt': ell(ctx, 0, 0, 7 * z, 5.5 * z); ink(ctx, '#8a5c3c'); break;
         case 'confetti': ctx.fillStyle = CONFETTI[p.hue]; ctx.scale(1, Math.cos(p.life * 8 + p.hue)); ctx.fillRect(-9, -6, 18, 12); break;
         case 'ring': ell(ctx, 0, 0, 16 + u * 46, 6 + u * 17); ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * (1 - u); ctx.stroke(); break;

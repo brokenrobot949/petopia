@@ -6,10 +6,21 @@ import { BAL } from '../../data/balance.js';
 import { LINES, picked } from '../../data/lines.js';
 import * as sound from '../audio/sound.js';
 
-const splash = (w, x, y, n) => {
+export const splash = (w, x, y, n) => {
   sound.play('splash');
   for (let i = 0; i < n; i++) w.particle('drop', x + rand(-70, 70), y, { vx: rand(-220, 220), vy: rand(-430, -160), g: 900, life: 0.8 });
 };
+
+// Out of the water: shake, shake, shake.
+export function* shakeDry(a, w) {
+  a.setAct('shake');
+  sound.play('shake');
+  for (let i = 0; i < 5; i++) {
+    for (let k = 0; k < 3; k++) w.particle('drop', a.x + rand(-50, 50), a.y - rand(60, 170), { vx: rand(-300, 300), vy: rand(-240, -20), g: 900, life: 0.6 });
+    yield* a.wait(0.12);
+  }
+  yield* a.hold('joy', 0.7);
+}
 
 function* visitPlot(a, w, th) {
   yield* a.walkTo(th.x - 112, th.y + 40);
@@ -52,13 +63,7 @@ export const USE_GARDEN = {
     }
     yield* a.hold('sit', rand(1, 2));
     yield* a.land();
-    a.setAct('shake');
-    sound.play('shake');
-    for (let i = 0; i < 5; i++) {
-      for (let k = 0; k < 3; k++) w.particle('drop', a.x + rand(-50, 50), a.y - rand(60, 170), { vx: rand(-300, 300), vy: rand(-240, -20), g: 900, life: 0.6 });
-      yield* a.wait(0.12);
-    }
-    yield* a.hold('joy', 0.7);
+    yield* shakeDry(a, w);
   },
 
   *tunnel(a, w, th) {
