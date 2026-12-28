@@ -6,11 +6,13 @@ import { OUTFITS, SLOTS } from '../../data/outfits.js';
 import { TRICKS } from '../../data/tricks.js';
 import { SPECIES, COLLARS } from '../../data/pets.js';
 import { isPlace, SEASONS } from '../../data/places.js';
+import { SUMS, WORD_LEVELS } from '../../data/learn.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 5;
 export const WISHES = ['food', 'bath', 'play', 'cuddle', 'sleep', 'vet'];
 const SELDOM = ['sleep', 'vet']; // wishes that only come now and then
 export const NESTS = 3;
+export const LEARN = ['both', 'adding', 'words', 'off']; // what a grown-up can choose for the learning moments
 
 const emptyPlot = () => ({ seed: null, stage: 0, dry: false, wait: 0 });
 const bare = () => Object.fromEntries(SLOTS.map((s) => [s, null]));
@@ -20,6 +22,7 @@ export function newState() {
     v: SAVE_VERSION,
     coins: 0,
     pets: [],
+    resting: [],       // ids of the pets napping in the pet house; everyone else is out playing
     owned: [],
     clothes: [],       // outfits bought; any pet may wear them
     place: 'room',     // where the pets are (data/places.js)
@@ -31,13 +34,32 @@ export function newState() {
     energy: BAL.treatEnergy,
     bestTreats: 0,
     restUntil: 0,
+    learn: { adding: { level: 0, run: 0 }, words: { level: 0, run: 0 }, rounds: 0, wait: BAL.ideaFirst }, // see js/core/learn.js
     seen: 0,           // when the game was last saved, so the garden can grow in between
-    settings: { sound: true, music: true, voice: true, sleepyMinutes: 0, season: 'auto' },
+    settings: { sound: true, music: true, voice: true, sleepyMinutes: 0, season: 'auto', learn: 'both' },
   };
 }
 
 export function adoptPrice(state) {
-  return BAL.adoptPrices[state.pets.length] ?? null; // null: the house is full
+  if (state.pets.length >= BAL.familyMax) return null; // no room for any more
+  return BAL.adoptPrices[state.pets.length] ?? BAL.adoptMore;
+}
+
+// The pets that are out and about. The others nap: they wish for nothing, and nothing about them ever changes.
+export const playing = (state) => state.pets.filter((p) => !state.resting.includes(p.id)).slice(0, BAL.roomMax);
+
+// Choose who is out. There is always at least one, and never more than fit in the room.
+export function choosePlaying(state, ids) {
+  const out = state.pets.filter((p) => ids.includes(p.id));
+  if (!out.length || out.length > BAL.roomMax) return false;
+  state.resting = state.pets.filter((p) => !out.includes(p)).map((p) => p.id);
+  return true;
+}
+
+// What to offer a pet. A pet from an older save may love something its kind isn't usually given: that goes on its own menu.
+export function menu(pet) {
+  const { foods } = SPECIES[pet.species];
+  return foods.includes(pet.favorite) ? foods : foods.map((f, i) => (i === 1 + (pet.id % (foods.length - 1)) ? pet.favorite : f));
 }
 
 export function adopt(state, species, coat, name, rng = Math.random) {
@@ -45,17 +67,20 @@ export function adopt(state, species, coat, name, rng = Math.random) {
   if (price === null || state.coins < price || !SPECIES[species]) return null;
   state.coins -= price;
   const first = state.pets.length === 0;
+  const full = playing(state).length >= BAL.roomMax;
+  const { foods } = SPECIES[species];
   const pet = {
     id: state.nextId++,
     species,
     coat,
     name,
     collar: COLLARS[(state.nextId - 2) % COLLARS.length],
-    favorite: FOODS[Math.floor(rng() * FOODS.length)].id,
+    favorite: foods[Math.floor(rng() * foods.length)],
     foundFavorite: false,
     friend: 0,
     wish: null,
     wishIn: BAL.wishFirst,
+    idea: 0,           // seconds left to ask the question it has thought of
     // The very first pet asks for a snack, a bath, then a game, so every activity is met early.
     queue: first ? ['food', 'bath', 'play', 'cuddle'] : [],
     recent: [],
@@ -64,6 +89,7 @@ export function adopt(state, species, coat, name, rng = Math.random) {
     tricks: {},        // trick id: tries so far
   };
   state.pets.push(pet);
+  if (full) state.resting.push(pet.id); // until the child has chosen who goes for a nap
   return pet;
 }
 
@@ -77,13 +103,14 @@ function chooseWish(pet, rng) {
 // Move time forward. Returns the pets that just started wishing for something.
 export function tick(state, dt, rng = Math.random) {
   const started = [];
-  let wishing = state.pets.filter((p) => p.wish).length;
-  for (const pet of state.pets) {
+  const out = playing(state);
+  let wishing = out.filter((p) => p.wish).length;
+  for (const pet of out) {
     for (const k of Object.keys(pet.cool)) {
       pet.cool[k] -= dt;
       if (pet.cool[k] <= 0) delete pet.cool[k];
     }
-    if (pet.wish) continue;
+    if (pet.wish || pet.idea > 0) continue; // one thought at a time
     pet.wishIn -= dt;
     if (pet.wishIn > 0 || wishing >= BAL.maxWishes) continue;
     pet.wish = chooseWish(pet, rng);
@@ -278,6 +305,9 @@ export function repair(raw) {
   };
   if (isPlace(raw.place) && state.owned.includes(raw.place)) state.place = raw.place;
   if (!SEASONS.includes(state.settings.season)) state.settings.season = 'auto';
+  if (!LEARN.includes(state.settings.learn)) state.settings.learn = 'both';
+  const how = (kind, levels) => ({ level: Math.min(levels.length - 1, Math.floor(num(raw.learn?.[kind]?.level, 0))), run: Math.trunc(raw.learn?.[kind]?.run) || 0 });
+  state.learn = { adding: how('adding', SUMS), words: how('words', WORD_LEVELS), rounds: Math.floor(num(raw.learn?.rounds, 0)), wait: Math.min(BAL.ideaMax, num(raw.learn?.wait, BAL.ideaFirst)) };
   state.nests = state.nests.map((wait, i) => Math.min(BAL.eggSeconds, num(raw.nests?.[i], wait)));
   state.eggs = Math.floor(num(raw.eggs, 0));
   state.chicks = Math.min(BAL.chickMax, Math.floor(num(raw.chicks, 0)));
@@ -288,7 +318,7 @@ export function repair(raw) {
     const wait = Math.min(BAL.growSeconds, num(p.wait, 0));
     return { seed: p.seed, stage, wait, dry: stage < 2 && (!!p.dry || wait === 0) };
   });
-  for (const p of raw.pets.slice(0, BAL.adoptPrices.length)) {
+  for (const p of raw.pets.slice(0, BAL.familyMax)) {
     if (!p || !SPECIES[p.species]) continue;
     const id = num(p.id, state.nextId);
     state.nextId = Math.max(state.nextId, id + 1);
@@ -298,11 +328,12 @@ export function repair(raw) {
       coat: SPECIES[p.species].coats[p.coat] ? p.coat : 0,
       name: String(p.name || SPECIES[p.species].name).slice(0, 14),
       collar: COLLARS.includes(p.collar) ? p.collar : COLLARS[0],
-      favorite: FOODS.some((f) => f.id === p.favorite) ? p.favorite : FOODS[0].id,
+      favorite: FOODS.some((f) => f.id === p.favorite) ? p.favorite : SPECIES[p.species].foods[0],
       foundFavorite: !!p.foundFavorite,
       friend: num(p.friend, 0),
       wish: WISHES.includes(p.wish) ? p.wish : null,
       wishIn: num(p.wishIn, BAL.wishFirst),
+      idea: 0,
       queue: Array.isArray(p.queue) ? p.queue.filter((w) => WISHES.includes(w)) : [],
       recent: Array.isArray(p.recent) ? p.recent.filter((w) => WISHES.includes(w)).slice(-4) : [],
       cool: {},
@@ -310,5 +341,8 @@ export function repair(raw) {
       tricks: Object.fromEntries(TRICKS.filter((t) => num(p.tricks?.[t.id], 0) > 0).map((t) => [t.id, Math.min(BAL.trickTries, Math.floor(p.tricks[t.id]))])),
     });
   }
+  const napping = Array.isArray(raw.resting) ? raw.resting : [];
+  const up = state.pets.filter((p) => !napping.includes(p.id));
+  choosePlaying(state, (up.length ? up : state.pets).slice(0, BAL.roomMax).map((p) => p.id));
   return state;
 }

@@ -47,6 +47,12 @@ function tail(ctx, species, base, angle, c) {
   } else if (species === 'panda') {
     ell(ctx, -6, 0, 19, 17);
     ink(ctx, c.fur, c.line, LW);
+  } else if (species === 'lion') { // long and thin, with a tuft at the end
+    const path = () => { ctx.beginPath(); ctx.moveTo(10, 6); ctx.bezierCurveTo(-46, 14, -58, -24, -44, -58); };
+    const tuft = () => { ctx.beginPath(); ctx.moveTo(-54, -50); ctx.bezierCurveTo(-76, -72, -58, -100, -30, -110); ctx.bezierCurveTo(-22, -84, -18, -64, -34, -48); ctx.closePath(); };
+    path(); ctx.strokeStyle = c.line; ctx.lineWidth = 13 + LW * 2; ctx.stroke();
+    tuft(); ink(ctx, c.mane || c.dark, c.line, LW);
+    path(); ctx.strokeStyle = c.fur; ctx.lineWidth = 13; ctx.stroke();
   } else if (species === 'fox') {
     const brush = () => {
       ctx.beginPath();
@@ -93,8 +99,28 @@ function tail(ctx, species, base, angle, c) {
   ctx.restore();
 }
 
+// A lion's fluffy mane, all the way round the head. It goes behind the collar, so whatever is worn there still shows.
+const LOCKS = Array.from({ length: 13 }, (_, i) => { const a = (i / 13) * TAU - Math.PI / 2; return [Math.cos(a) * 84, Math.sin(a) * 74 + 3, i % 2 ? 29 : 33]; });
+function mane(ctx, c) {
+  const color = c.mane || c.dark;
+  for (const [x, y, r] of LOCKS) { ell(ctx, x, y, r); ink(ctx, null, c.line, LW); }
+  for (const [x, y, r] of LOCKS) { ell(ctx, x, y, r); ink(ctx, color); }
+  ell(ctx, 0, 3, 88, 78);
+  ink(ctx, color);
+  ctx.strokeStyle = shade(color, -0.2);
+  ctx.lineWidth = 3.5;
+  for (const [x, y] of LOCKS) { ctx.beginPath(); ctx.moveTo(x * 1.02, y * 1.02); ctx.lineTo(x * 1.17, y * 1.17); ctx.stroke(); }
+}
+
 function earsBehind(ctx, species, c, e) {
-  if (species === 'panda') {
+  if (species === 'lion') {
+    for (const side of [-1, 1]) {
+      ell(ctx, side * (56 + e * 8), -54 + e * 10, 23, 22);
+      ink(ctx, c.fur, c.line, LW);
+      ell(ctx, side * (55 + e * 8), -51 + e * 10, 12, 12);
+      ink(ctx, c.inner);
+    }
+  } else if (species === 'panda') {
     for (const side of [-1, 1]) {
       ell(ctx, side * (54 + e * 8), -50 + e * 8, 25, 24);
       ink(ctx, c.dark, c.line, LW);
@@ -166,6 +192,13 @@ function earsBehind(ctx, species, c, e) {
 }
 
 function earsFront(ctx, species, c, e) {
+  if (species === 'lion') { // a tuft of mane over the forehead
+    const locks = [[-22, -64, 17], [22, -64, 17], [0, -60, 20]];
+    for (const [x, y, r] of locks) { ell(ctx, x, y, r); ink(ctx, null, c.line, LW); }
+    for (const [x, y, r] of locks) { ell(ctx, x, y, r); ink(ctx, c.mane || c.dark); }
+    ell(ctx, 0, -78, 44, 14);
+    ink(ctx, c.mane || c.dark);
+  }
   if (species !== 'puppy') return;
   for (const side of [-1, 1]) {
     ctx.save();
@@ -251,6 +284,10 @@ function face(ctx, species, c, p) {
     ctx.quadraticCurveTo(fx - 4, 24, fx - 8, 16);
     ink(ctx, c.nose);
   }
+  if (species === 'lion') { // whisker dots
+    ctx.fillStyle = shade(c.line, 0.15);
+    for (const s of [-1, 1]) for (const [x, y] of [[17, 27], [25, 32], [16, 35]]) { ell(ctx, fx + s * x, y, 2.1); ctx.fill(); }
+  }
   if (species === 'kitten') {
     ctx.strokeStyle = shade(c.line, 0.15);
     ctx.lineWidth = 2.2;
@@ -309,6 +346,9 @@ function headMarks(ctx, species, c, p) {
       ctx.closePath();
       ctx.fill();
     }
+  } else if (species === 'lion') {
+    ctx.fillStyle = c.soft;
+    for (const s of [-1, 1]) { ell(ctx, fx + s * 34, -22, 13, 8, s * 0.2); ctx.fill(); }
   } else if (species === 'puppy') {
     ctx.globalAlpha = 0.75;
     ell(ctx, fx + 38, -2, 29, 33, 0.2); ctx.fill();
@@ -422,8 +462,11 @@ export function drawPet(ctx, look, p, fx = {}) {
 
   if (fx.blanket) drawBlanket(ctx, p, fx.blanket);
 
-  ctx.translate(p.headX, p.headY);
+  // Lying down, a lion holds its head a bit higher, so the mane rests on the floor instead of sinking into it.
+  ctx.translate(p.headX, p.headY - (species === 'lion' && !p.spin ? Math.max(0, p.headY + 108) * 0.6 : 0));
   ctx.rotate(p.headRot);
+
+  if (species === 'lion') mane(ctx, c);
 
   // Collar and tag peek out under the chin.
   if (wear.neck && !fx.blanket) {

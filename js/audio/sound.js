@@ -1,6 +1,8 @@
 // All sounds are made in code (no audio files): pet voices, effects, a soft music box and a lullaby.
 // The one exception is the spoken words, which voice.js hands over as recordings.
 // Tablets only allow sound after the first tap, so start() is called by the Play button.
+import { TUNES, PLAYLISTS } from '../../data/tunes.js';
+
 let ac = null;
 let out = null;
 let musicGain = null;
@@ -114,6 +116,7 @@ const SOUNDS = {
   woof: () => [0, 0.2].forEach((at) => { tone([430, 560, 260], 0.13, { type: 'sawtooth', vol: 0.3, filter: 900, at }); noise(0.07, { vol: 0.08, at, from: 900, to: 500 }); }),
   mew: () => tone([620, 900, 820, 520], 0.5, { type: 'sawtooth', vol: 0.34, filter: 1500, q: 2.2, attack: 0.06 }),
   yip: () => [0, 0.17].forEach((at) => tone([760, 1350, 900], 0.12, { type: 'triangle', vol: 0.2, at })),
+  roar: () => { tone([170, 330, 290, 150], 0.6, { type: 'sawtooth', vol: 0.3, filter: 780, attack: 0.09 }); noise(0.5, { vol: 0.07, from: 520, to: 260, q: 1.2 }); },
   hum: () => tone([240, 330, 300, 250], 0.45, { type: 'triangle', vol: 0.26, attack: 0.06 }),
   pour: () => noise(1.3, { vol: 0.13, from: 2600, to: 3400, q: 1.4 }),
   dig: () => { for (let i = 0; i < 4; i++) noise(0.1, { vol: 0.16, at: i * 0.18, from: 700, to: 300, q: 1.5 }); },
@@ -146,7 +149,10 @@ export function note(i) {
 }
 
 // ---------- spoken words ----------
-let talking = [];
+let voices = [];
+let quietAt = 0; // when the last word will have been said
+
+export const talking = () => !!ac && ac.currentTime < quietAt;
 
 // Turns one recording into something that can be played. (Older tablets need the long form.)
 export const decode = (bytes) => new Promise((ok, no) => { if (ac) ac.decodeAudioData(bytes, ok, no); else no(); });
@@ -157,7 +163,7 @@ export function talk(clips) {
   resume();
   hush();
   let at = ac.currentTime + 0.02;
-  talking = clips.map((buffer) => {
+  voices = clips.map((buffer) => {
     const s = ac.createBufferSource();
     s.buffer = buffer;
     s.connect(comp);
@@ -165,55 +171,84 @@ export function talk(clips) {
     at += buffer.duration;
     return s;
   });
+  quietAt = at;
   return true;
 }
 
 export function hush() {
-  for (const s of talking) s.stop();
-  talking = [];
+  for (const s of voices) s.stop();
+  voices = [];
+  quietAt = 0;
 }
 
 // ---------- music ----------
-// Three original tunes as [scale step, beats]; null is a rest. Steps can go below 0 and above 7.
-const TUNES = {
-  day: { beat: 0.34, vol: 0.06, notes: [[0, 1], [2, 1], [4, 2], [5, 1], [4, 1], [2, 2], [1, 1], [2, 1], [3, 2], [2, 1], [1, 1], [0, 2], [4, 1], [5, 1], [7, 2], [5, 1], [4, 1], [2, 2], [1, 1], [3, 1], [2, 1], [1, 1], [0, 3], [null, 5]], bass: [0, 5, 3, 4] },
-  forest: { beat: 0.46, vol: 0.06, notes: [[4, 1], [6, 1], [8, 2], [7, 1], [5, 1], [4, 2], [2, 1], [4, 1], [5, 2], [4, 1], [1, 1], [2, 2], [null, 2], [2, 1], [4, 1], [7, 2], [6, 1], [4, 1], [5, 2], [1, 1], [2, 1], [0, 3], [null, 3]], bass: [0, 3, 5, 4] },
-  night: { beat: 0.62, vol: 0.075, notes: [[4, 1.5], [2, 0.5], [0, 2], [2, 1], [3, 1], [1, 2], [3, 1.5], [1, 0.5], [-1, 2], [1, 1], [2, 1], [0, 2], [null, 2]], bass: [0, 4, 3, 0] },
-};
-const freq = (step) => {
+// The tunes are in data/tunes.js. Each place has its own list, played in a new order every time round.
+const freq = (step, key = 0) => {
   const n = ((step % 7) + 7) % 7;
-  return [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88][n] * Math.pow(2, Math.floor(step / 7) + 1);
+  return [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88][n] * Math.pow(2, Math.floor(step / 7) + 1 + key / 12);
 };
-let tune = 'day';
+const GAP = 2.2; // quiet seconds between two tunes
+
+// How each instrument plays one note: f = pitch, sec = how long the note lasts in the tune.
+const PLAY = {
+  box: (f, sec, vol, o) => { tone(f, 1.1, { ...o, type: 'triangle', vol }); tone(f * 2, 0.5, { ...o, vol: vol * 0.35 }); },
+  wood: (f, sec, vol, o) => { tone(f, 0.42, { ...o, vol: vol * 1.5, attack: 0.004 }); tone(f * 4, 0.09, { ...o, vol: vol * 0.3, attack: 0.002 }); },
+  flute: (f, sec, vol, o) => { tone(f, sec * 1.1 + 0.12, { ...o, vol: vol * 1.15, attack: 0.06 }); tone(f * 2, sec + 0.1, { ...o, vol: vol * 0.16, attack: 0.09 }); },
+  pluck: (f, sec, vol, o) => { tone(f, 0.55, { ...o, type: 'triangle', vol: vol * 1.2, attack: 0.003 }); tone(f * 3, 0.12, { ...o, vol: vol * 0.16, attack: 0.002 }); },
+  bell: (f, sec, vol, o) => { tone(f, 1.7, { ...o, vol: vol * 1.1, attack: 0.012 }); tone(f * 3, 0.5, { ...o, vol: vol * 0.14 }); },
+};
+
+let list = 'room';  // where the pets are, or 'night'
+let song = null;    // the tune playing now
+let songId = '';
+let order = [];     // the tunes still to come, before the list is shuffled again
 let idx = 0;
 let nextAt = 0;
 let beats = 0;
 
 export function setTune(name) {
-  if (tune === name) return;
-  tune = name;
+  if (list === name) return;
+  list = name;
+  order = [];
+  if (!PLAYLISTS[name].includes(songId)) song = null; // a tune that belongs here too simply plays on
+}
+
+// Shuffle, but never play the same tune twice in a row.
+function nextSong() {
+  if (!order.length) {
+    order = PLAYLISTS[list].map((id) => ({ id, r: Math.random() })).sort((a, b) => a.r - b.r).map((o) => o.id);
+    if (order.length > 1 && order[0] === songId) order.push(order.shift());
+  }
+  songId = order.shift();
+  song = TUNES[songId];
   idx = 0;
   beats = 0;
-  nextAt = 0;
 }
+
+// Which tune is playing (for testing).
+export const nowPlaying = () => songId;
 
 function music() {
   if (!ac || ac.state !== 'running') return;
   musicGain.gain.setTargetAtTime(on.music ? 1 : 0, ac.currentTime, 0.4);
   if (!on.music) { nextAt = 0; return; }
   if (nextAt < ac.currentTime) nextAt = ac.currentTime + 0.15;
-  const s = TUNES[tune];
+  if (!song) { nextSong(); nextAt = ac.currentTime + 0.4; }
   while (nextAt < ac.currentTime + 0.5) {
     const at = nextAt - ac.currentTime;
-    const [step, len] = s.notes[idx];
-    if (step !== null) {
-      tone(freq(step), 1.1, { type: 'triangle', vol: s.vol, at, to: musicGain });
-      tone(freq(step) * 2, 0.5, { vol: s.vol * 0.35, at, to: musicGain });
+    const { key, beat, vol, bar, notes, bass, chords } = song;
+    const [step, len] = notes[idx];
+    if (step !== null) PLAY[song.sound](freq(step, key), len * beat, vol, { at, to: musicGain });
+    // Low notes and chords under the tune, in every bar that starts (or goes on) during this note.
+    for (const [when, up, long] of [[0, -7, true], ...chords]) {
+      for (let b = Math.floor(beats / bar) * bar + when; b < beats + len; b += bar) {
+        if (b < beats) continue;
+        const root = bass[Math.floor(b / bar)];
+        tone(freq(root + (long ? up : up - 7), key), long ? 1.8 : 0.5, { vol: vol * (long ? 0.9 : 0.42), at: at + (b - beats) * beat, attack: long ? 0.05 : 0.02, to: musicGain });
+      }
     }
-    if (beats % 4 === 0) tone(freq(s.bass[(beats / 4) % s.bass.length] - 7), 1.8, { vol: s.vol * 0.9, at, attack: 0.05, to: musicGain });
     beats += len;
-    nextAt += len * s.beat;
-    idx = (idx + 1) % s.notes.length;
-    if (idx === 0) beats = 0;
+    nextAt += len * beat;
+    if (++idx === notes.length) { nextSong(); nextAt += GAP; }
   }
 }

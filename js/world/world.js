@@ -6,7 +6,7 @@ import { drawGardenBase, drawSky, drawStars } from '../art/garden.js';
 import { drawPondBase, drawFarmBase, drawForestBase, drawGlow } from '../art/places.js';
 import { drawFalling } from '../art/outside.js';
 import { drawIcon } from '../art/icons.js';
-import { care } from '../core/rules.js';
+import { care, playing } from '../core/rules.js';
 import { ITEMS } from '../../data/items.js';
 import { placeOf, isPlace, seasonOf, SEASON_THING } from '../../data/places.js';
 import { LINES, PET_LINES } from '../../data/lines.js';
@@ -16,6 +16,7 @@ import * as act from './activities.js';
 import { tapPlot, shakeTree, updateGarden, plotNeeds } from './garden.js';
 import { tapPlace, tapSmall, asked, looksOn, feedFriend, settle, updatePlaces, smallOnes, drawFairies, placeNeeds } from './places.js';
 import { startVet, holdTool, drawVet } from './vet.js';
+import { startLearn, endLearn, tapBoard } from './learn.js';
 import { trace, drawLesson } from './tricks.js';
 import * as sound from '../audio/sound.js';
 
@@ -40,7 +41,7 @@ export class World {
     this.game = game;      // { state, ui, changed() }
     this.t = 0;
     this.sharpness = 2;    // most screen pixels per unit; lowered on slow tablets
-    this.mode = 'idle';    // idle (start screen), free, bath, vet, sleep, game
+    this.mode = 'idle';    // idle (start screen), free, bath, vet, learn, sleep, game
     this.night = 0;
     this.nightNow = 0;
     this.cam = { x: 0, y: 450, z: 1 };
@@ -63,6 +64,8 @@ export class World {
     this.lesson = null;    // learning a trick
     this.show = null;      // tricks done in a row
     this.vet = null;       // a check-up
+    this.learn = null;     // questions at the chalkboard
+    this.askedLately = []; // so that the same question doesn't come back too soon
     this.hunt = null;      // looking for the ducklings
     this.song = null;      // playing the mushroom song
     this.chicks = [];
@@ -78,14 +81,14 @@ export class World {
   get front() { return placeOf(this.place).front; }
   get edge() { return placeOf(this.place).edge; }
   get season() { return seasonOf(this.game.state.settings.season, new Date().getMonth()); }
-  get tune() { return this.place === 'forest' ? 'forest' : 'day'; }
+  get tune() { return this.place; } // which list of tunes plays (data/tunes.js)
 
   // Start again with another child's pets.
   reset() {
     for (const a of this.actors) a.run(null);
     Object.assign(this, {
       mode: 'idle', night: 0, nightNow: 0, actors: [], selected: null, things: {}, particles: [], soap: [], soapParty: null,
-      floorFood: [], heldFood: null, ball: null, fly: null, bath: null, moving: null, posing: null, lesson: null, show: null, vet: null,
+      floorFood: [], heldFood: null, ball: null, fly: null, bath: null, moving: null, posing: null, lesson: null, show: null, vet: null, learn: null, askedLately: [],
     });
     this.refresh();
     this.resize();
@@ -98,6 +101,7 @@ export class World {
   get calm() { return this.mode === 'free' && !this.moving && !this.posing; }
 
   say(text, opts) { this.sayFn(text, opts); }
+  hush() { this.hushFn?.(); }
 
   // ---------- setup ----------
 
@@ -155,7 +159,7 @@ export class World {
       if (id === 'ball') this.ball ||= { x: 110, y: 720, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, held: false, carrier: null };
       else this.things[id] ||= this.makeThing(id);
     }
-    const pets = state.pets.length ? state.pets : this.demo();
+    const pets = state.pets.length ? playing(state) : this.demo();
     this.actors = pets.map((p, i) => this.actors.find((a) => a.pet === p) || new Actor(this, p, [-60, 180, -240, 330, -380][i] ?? 0, 690 + (i % 4) * 14));
     if (!this.actors.includes(this.selected)) this.selected = this.actors[0];
   }
@@ -207,6 +211,26 @@ export class World {
     a.run(hello(a), true);
     this.burst('heart', a, 10);
     this.burst('star', a, 8);
+  }
+
+  // The child chose who is out: some pets go for a nap in the pet house, and others come running in.
+  changeTeam() {
+    const before = this.actors;
+    const team = playing(this.game.state);
+    this.dropFood(true);
+    for (const a of before) {
+      if (team.includes(a.pet)) continue;
+      a.run(null);
+      if (this.ball?.carrier === a) Object.assign(this.ball, { carrier: null, z: 0 });
+      for (let i = 0; i < 3; i++) this.particle('zzz', a.x + i * 16, a.y - a.z - 110, { vx: 16, vy: -42, life: 2.2, wait: i * 0.35 });
+    }
+    this.refresh();
+    const from = this.wayOut || { x: -this.reach };
+    this.actors.filter((a) => !before.includes(a)).forEach((a, i) => {
+      Object.assign(a, { x: from.x + i * 12, y: 612 + i * 5 });
+      a.run(act.arrive(a, this, i), 'told');
+    });
+    this.ui.showTray('main');
   }
 
   // ---------- in and out ----------
@@ -352,9 +376,10 @@ export class World {
 
   // ---------- food ----------
 
-  holdFood(id, x, y) {
+  // `to` is the pet the food was picked for, unless it is busy.
+  holdFood(id, x, y, to = null) {
     this.heldFood = { id, x, y };
-    const a = this.helper('food', x);
+    const a = this.actors.includes(to) && this.free(to) ? to : this.helper('food', x);
     this.eater = a;
     this.selected = a;
     a.run(act.followFood(a, this), 'told');
@@ -387,6 +412,8 @@ export class World {
   endBath() { this.bath = null; this.mode = 'free'; this.ui.showTray('main'); }
   startVet(a = this.helper('vet')) { if (!this.calm) return; this.selected = a; startVet(this, a); this.ui.showTray('none'); }
   endVet() { this.vet = null; this.mode = 'free'; this.ui.showTray('main'); }
+  startLearn(a = this.actors.find((o) => o.pet.idea > 0) || this.helper()) { if (!this.calm) return; this.selected = a; this.ui.showTray('learn'); startLearn(this, a); }
+  stopLearn() { endLearn(this, true); }
   startBubbles(a = this.helper('play')) { if (!this.calm) return; this.selected = a; act.startBubbles(this, a); }
   startSleep(a = this.helper('sleep')) { if (!this.calm) return; act.startSleep(this, a); this.ui.showTray('sleep'); }
   wakeUp() { act.wakeUp(this); this.ui.showTray('main'); }
@@ -462,13 +489,15 @@ export class World {
 
   showsBubble(a) {
     if (this.mode === 'sleep') return a.wantsTuck ? 'blanket' : null;
-    return this.mode === 'free' && a.pet.wish && a.busy !== true && !this.soapParty && !this.posing && !this.moving && !this.hunt && !this.song ? a.pet.wish : null;
+    const thought = a.pet.wish || (a.pet.idea > 0 ? 'learn' : null);
+    return this.mode === 'free' && a.busy !== true && !this.soapParty && !this.posing && !this.moving && !this.hunt && !this.song ? thought : null;
   }
 
   // Returns a gesture { move, up } for the rest of the touch.
   down(x, y) {
     if (this.mode === 'game') return this.treats.down(x, y);
     if (this.mode === 'vet') return holdTool(this, x, y);
+    if (this.mode === 'learn') { tapBoard(this, x, y); return null; }
     if (this.mode === 'bath') {
       let px = x;
       let py = y;
@@ -490,7 +519,7 @@ export class World {
 
     const soap = this.soap.find((s) => Math.hypot(s.x - x, s.y - y) < s.r + 24);
     if (soap) { this.popSoap(soap); return this.popDrag(); }
-    for (const a of front) if (this.showsBubble(a) && this.inBubble(a, x, y)) { this.selected = a; this.ui.grant(a.pet.wish, a); return null; }
+    for (const a of front) if (this.showsBubble(a) && this.inBubble(a, x, y)) { this.selected = a; this.ui.grant(this.showsBubble(a), a); return null; }
     const wanted = asked(this, x, y);
     if (wanted) { this.useThing(wanted, x, y); return null; }
     if (this.ball && !this.ball.carrier && Math.hypot(this.ball.x - x, this.ball.y - this.ball.z - 30 - y) < 62) return this.grabBall(x, y);
@@ -530,7 +559,7 @@ export class World {
 
   thingAt(x, y) {
     return Object.values(this.things)
-      .filter((t) => !t.leaving && t.id !== 'tub' && t.id !== 'table' && this.over(t, x, y)) // the tub and the table are only for bath time and check-ups
+      .filter((t) => !t.leaving && !['tub', 'table', 'board'].includes(t.id) && this.over(t, x, y)) // these only come out for a bath, a check-up or a lesson
       .sort((a, b) => (THINGS[a.id].flat ? 0 : 1) - (THINGS[b.id].flat ? 0 : 1) || a.y - b.y).pop()?.id;
   }
 
@@ -626,8 +655,9 @@ export class World {
     if (this.place === 'garden') updateGarden(this, dt);
     updatePlaces(this, dt);
     // Whatever stands in the middle at the front makes room when everyone looks at one pet.
-    const busy = ['bath', 'vet', 'sleep'].includes(this.mode) || this.posing || this.lesson;
-    for (const th of Object.values(this.things)) if (th.y > 725 && Math.abs(th.x) < 60 && !['rug', 'tub', 'table'].includes(th.id)) th.tuck = clamp((th.tuck || 0) + (busy ? dt : -dt) * 3, 0, 1);
+    if (this.learn && this.learn.a.script !== this.learn.script) endLearn(this); // the pet was called away
+    const busy = ['bath', 'vet', 'learn', 'sleep'].includes(this.mode) || this.posing || this.lesson;
+    for (const th of Object.values(this.things)) if (th.y > 725 && Math.abs(th.x) < 60 && !['rug', 'tub', 'table', 'board'].includes(th.id)) th.tuck = clamp((th.tuck || 0) + (busy ? dt : -dt) * 3, 0, 1);
     for (const th of Object.values(this.things)) {
       th.open = clamp(th.open + (th.opening ? 2.5 : -2) * dt, 0, 1);
       th.wig = Math.max(0, th.wig - dt * 1.3);
@@ -635,14 +665,14 @@ export class World {
       for (let i = 0; i < PIANO_KEYS; i++) th.keys[i] = Math.max(0, th.keys[i] - dt);
       if (th.drop > 0) {
         const before = th.drop;
-        th.drop = Math.max(0, th.drop - dt * (th.id === 'tub' || th.id === 'table' ? 1.6 : 0.95));
+        th.drop = Math.max(0, th.drop - dt * (['tub', 'table', 'board'].includes(th.id) ? 1.6 : 0.95));
         if (before > 0.8 && th.drop <= 0.8) sound.play('bonk');
       }
       if (th.leaving) { th.gone = (th.gone || 0) + dt * 2; if (th.gone > 1) delete this.things[th.id]; }
     }
 
     for (const a of this.actors) {
-      if (!a.script && this.mode !== 'bath' && this.mode !== 'vet') {
+      if (!a.script && !['bath', 'vet', 'learn'].includes(this.mode)) {
         // Leftover food (dropped before a bath or bedtime, say) never goes to waste.
         const snack = this.mode === 'free' && this.floorFood.find((f) => !f.eater?.script || f.eater === a);
         if (snack) a.run(act.eatFromFloor(a, this, snack.id, snack), 'told');
@@ -820,6 +850,15 @@ export class World {
     if (this.bird.t > 0.03) drawBird(ctx, this.bird.x + (1 - this.bird.t) * 90, this.bird.y - (1 - this.bird.t) * 170, t, this.bird.here > 0 ? 1 : 0);
     for (const th of things) if (THINGS[th.id].flat) paint(th, 'back');
 
+    // Little things in the air. During a lesson they stay behind the chalkboard, so that they never cover what a child is counting.
+    const air = () => {
+      if (this.fly) drawButterfly(ctx, this.fly.x, this.fly.y, this.fly.t, this.fly.color);
+      drawFairies(ctx, this);
+      if (this.outdoors && !forest) drawFalling(ctx, v, t, this.season);
+    };
+    const soap = () => { for (const s of this.soap) { ctx.save(); ctx.translate(s.x, s.y); drawSoap(ctx, s.r, t + s.o); ctx.restore(); } };
+    if (this.things.board) { air(); soap(); }
+
     const items = [];
     for (const th of things) {
       const d = THINGS[th.id];
@@ -843,9 +882,7 @@ export class World {
     items.sort((p, q) => p[0] - q[0]);
     for (const it of items) it[1]();
     if (this.mode === 'free' && !this.posing) for (const th of things) { const need = this.needs(th); if (need) this.drawBadge(ctx, th, need); }
-    if (this.fly) drawButterfly(ctx, this.fly.x, this.fly.y, this.fly.t, this.fly.color);
-    drawFairies(ctx, this);
-    if (this.outdoors && !forest) drawFalling(ctx, v, t, this.season);
+    if (!this.things.board) air();
     if (this.bath && this.bath.phase !== 'out' && this.bath.phase !== 'in') this.drawBathTools(ctx);
     if (this.vet) drawVet(ctx, this);
 
@@ -864,7 +901,7 @@ export class World {
     }
     if (this.outdoors && night > 0.02) drawStars(ctx, v, t, night);
     if (this.things.lights) paint(this.things.lights, 'back');
-    for (const s of this.soap) { ctx.save(); ctx.translate(s.x, s.y); drawSoap(ctx, s.r, t + s.o); ctx.restore(); }
+    if (!this.things.board) soap();
     const wishing = this.actors.filter((a) => this.showsBubble(a));
     for (const a of wishing) this.drawTrail(ctx, a);
     for (const a of wishing) this.drawBubble(ctx, a, this.showsBubble(a));

@@ -1,10 +1,11 @@
 // Starts the game and keeps it running: loads the save, listens for touches, and moves time forward.
 import { World } from './world/world.js';
 import { UI } from './ui/ui.js';
-import { newState, tick, grow, lay } from './core/rules.js';
+import { newState, tick, grow, lay, playing } from './core/rules.js';
 import { PLAYERS, players, peek, current, choose, first, load, save, keep } from './core/save.js';
 import { BAL } from '../data/balance.js';
 import { LINES, PET_LINES } from '../data/lines.js';
+import { ponder } from './core/learn.js';
 import { sleepNow } from './world/activities.js';
 import { sparkleGrown } from './world/garden.js';
 import * as sound from './audio/sound.js';
@@ -104,7 +105,7 @@ const game = {
       const limit = state.settings.sleepyMinutes * 60;
       if (limit && this.played > limit && !this.bedtime && !world.soapParty) {
         this.bedtime = true;
-        for (const p of state.pets) p.wish = 'sleep';
+        for (const p of playing(state)) { p.wish = 'sleep'; p.idea = 0; }
         voice.say(LINES.bedtime);
         this.changed();
       }
@@ -117,6 +118,9 @@ const game = {
           voice.say(PET_LINES[pet.wish], { name: pet.name });
           this.changed();
         }
+        const idea = ponder(state, dt);
+        if (idea?.on) { sound.play(world.actorOf(idea.pet).voice); voice.say(PET_LINES.learn, { name: idea.pet.name }); }
+        if (idea) this.changed();
       }
     }
     if (this.bedtime && world.allAsleep() && !state.restUntil) {
@@ -133,6 +137,7 @@ voice.init($('caption'));
 const world = (game.world = new World($('stage'), game));
 game.ui = new UI(game);
 world.sayFn = voice.say;
+world.hushFn = voice.hush;
 game.applySettings();
 game.ui.refresh();
 
@@ -172,7 +177,7 @@ function showStart() {
   const all = players();
   startBtn.hidden = all.length > 0;
   $('players').hidden = !all.length;
-  $('players').replaceChildren(...game.ui.playerCards(all.map((n) => ({ n, pets: peek(n).pets })), begin, all.length < PLAYERS.length ? () => {
+  $('players').replaceChildren(...game.ui.playerCards(all.map((n) => ({ n, pets: playing(peek(n)) })), begin, all.length < PLAYERS.length ? () => {
     const n = PLAYERS.find((p) => !all.includes(p));
     game.enter(n, true);
     begin();
@@ -187,6 +192,7 @@ const begin = (n = current()) => {
   sound.play('buy');
   keep();
   $('start').hidden = true;
+  $('players').replaceChildren(); // their live pictures would go on moving behind the game
   if (game.state.pets.length) {
     game.begin();
     if (!(game.state.restUntil > Date.now())) voice.say(LINES.welcome);

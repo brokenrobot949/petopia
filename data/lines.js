@@ -7,6 +7,7 @@ import { ITEMS, FOODS, SEEDS } from './items.js';
 import { OUTFITS } from './outfits.js';
 import { TRICKS } from './tricks.js';
 import { SPECIES, NAMES } from './pets.js';
+import { WORDS } from './learn.js';
 
 export const LINES = {
   welcome: 'Welcome back! The pets missed you.',
@@ -23,6 +24,9 @@ export const LINES = {
   whereTo: 'Where shall we go?',
 
   whichPet: 'Who would you like to take home?',
+  whoPlays: 'Who wants to play today?',
+  roomFull: 'The room is full. Who would like a nap?',
+  oneStays: 'Somebody has to stay and play!',
   whatName: 'What is their name?',
   gardenFirst: 'You need a garden first.',
   pondFirst: 'You need the pond first.',
@@ -55,6 +59,11 @@ export const LINES = {
   vetPaw: 'Put a bandage on the paw.',
   vetDone: 'All done! What a brave pet!',
 
+  howMany: 'How many treats now?',
+  tapCount: 'Tap the treats to count them!',
+  together: 'Let’s count them together!',
+  learnDone: 'What great thinking! Now it is time to play.',
+
   smile: 'Photo time! Everybody smile!',
   photo: 'What a lovely photo!',
   albumFull: 'The album is full. You can take some photos out.',
@@ -72,6 +81,7 @@ export const PET_LINES = {
   vet: 'Time for a check-up!',
 
   home: 'Welcome home!',
+  menu: 'What would you like to eat?',
   inBath: 'Bath time!',
   rub: 'Rub softly to give a cuddle.',
   closer: 'You are even better friends now!',
@@ -80,7 +90,11 @@ export const PET_LINES = {
   trick: 'Let’s do a trick!',
   stars: 'Follow the stars!',
   highFive: 'High five! Tap the paw.',
+  learn: 'Let’s play school!',
 };
+
+// After a right answer, one of these.
+export const PRAISE = ['That’s right!', 'You did it!', 'Yes! Well done!', 'Hooray for you!'];
 
 // Numbers are recorded one by one, up to these. Past that the caption still shows the exact number.
 const MOST = { coins: 100, need: 100, caught: 60 };
@@ -99,6 +113,15 @@ export const foundFavorite = (food) => `You found the favorite! ${big(food.many)
 export const learned = (trick) => (trick.id === 'paw' ? 'You learned high five!' : `You learned to ${trick.name.toLowerCase()}!`);
 export const needsHearts = (n) => `That trick needs ${n} ${n === 1 ? 'heart' : 'hearts'}. Play together more!`;
 
+// At the chalkboard. Counting shows the number and says the word.
+const NUMBERS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen'];
+export const count = (n) => ({ text: `${n}`, say: `${NUMBERS[n - 1]}!` });
+export const have = (n) => (n === 1 ? 'I have 1 treat.' : `I have ${n} treats.`);
+export const more = (n) => `You give me ${n} more.`;
+export const sum = (a, b) => `${a} plus ${b} makes ${a + b}!`;
+export const which = (word) => `Which one is the ${word.id}?`;
+export const that = (word) => `That is ${word.it}!`;
+
 // The full list to record.
 export function spoken() {
   const upTo = (line, n, from = 0) => Array.from({ length: n - from + 1 }, (_, i) => line(i + from));
@@ -111,5 +134,7 @@ export function spoken() {
     ...FOODS.map(favorite), ...FOODS.map(foundFavorite),
     ...TRICKS.map(learned), ...[...new Set(TRICKS.map((t) => t.hearts))].filter(Boolean).map(needsHearts),
     ...upTo(coins, MOST.coins), ...upTo(need, MOST.need, 1), ...upTo(caught, MOST.caught), ...Object.values(LOTS),
+    ...PRAISE, ...NUMBERS.map((_, i) => count(i + 1).say), ...upTo(have, 9, 1), ...upTo(more, 9, 1),
+    ...upTo((a) => upTo((b) => sum(a, b), 9, 1), 9, 1).flat(), ...WORDS.map(which), ...WORDS.map(that),
   ])];
 }

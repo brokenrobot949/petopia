@@ -12,6 +12,9 @@ export const BAL = {
   friendFavorite: 1,     // bonus friendship for a favorite food
   hearts: [5, 14, 28, 48, 75], // friendship points needed for hearts 1 to 5
   adoptPrices: [0, 30, 80, 130, 180], // price of the 1st to 5th pet
+  adoptMore: 200,        // price of every pet after that
+  roomMax: 5,            // most pets playing at the same time; the others nap in the pet house
+  familyMax: 20,         // most pets one child can have
   treatSeconds: 30,      // length of the treat game
   treatBase: 4,          // coins for playing
   treatPer: 5,           // one more coin for every this many treats caught
@@ -33,4 +36,12 @@ export const BAL = {
   photoMax: 40,          // photos one album holds
   songNotes: [2, 3, 4],  // how many mushrooms light up in each round of a mushroom song
   magicSeconds: 75,      // how long a color from the rainbow pot lasts
+  learnRound: 3,         // questions in one lesson at the chalkboard
+  learnCoins: 5,         // coins for finishing a lesson
+  learnUp: 3,            // right first time, this many in a row: the questions get a little harder
+  learnDown: 2,          // needed help, this many in a row: they get a little easier
+  ideaFirst: 90,         // seconds of play before a pet first has a question to ask
+  ideaMin: 150,          // quickest next question, in seconds
+  ideaMax: 240,          // slowest next question, in seconds
+  ideaStays: 40,         // how long the thought bubble waits before the idea goes away
 };

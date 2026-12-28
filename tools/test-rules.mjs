@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newState, adopt, adoptPrice, tick, care, buy, buyOutfit, wear, finishTreats, repair, heartsOf, plant, water, grow, ready, pickPlant, practice, knows, lay, pickEgg, finishGame, WISHES } from '../js/core/rules.js';
+import { newState, adopt, adoptPrice, playing, choosePlaying, menu, tick, care, buy, buyOutfit, wear, finishTreats, repair, heartsOf, plant, water, grow, ready, pickPlant, practice, knows, lay, pickEgg, finishGame, WISHES } from '../js/core/rules.js';
 import { BAL } from '../data/balance.js';
 import { ITEMS, FOODS, SEEDS } from '../data/items.js';
 import { OUTFITS, SLOTS } from '../data/outfits.js';
 import { PLACES, SEASONS, SEASON_THING, seasonOf } from '../data/places.js';
 import { TRICKS } from '../data/tricks.js';
 import { SPECIES, NAMES } from '../data/pets.js';
+import { TUNES, PLAYLISTS } from '../data/tunes.js';
+import { SUMS, WORDS, WORD_LEVELS } from '../data/learn.js';
+import { kindFor, sumQuestion, wordQuestion, question, answered, ponder, beginLesson, finishLesson, wordOf } from '../js/core/learn.js';
 import * as lines from '../data/lines.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,7 +54,7 @@ test('favorite food is discovered once', () => {
   assert.equal(care(s, p, 'food', { food: p.favorite }).discovered, false);
 });
 
-test('cannot overspend, buy twice or adopt more than the house holds', () => {
+test('cannot overspend, buy twice or adopt more than a family holds', () => {
   const s = newState();
   adopt(s, 'puppy', 0, 'A');
   assert.equal(adopt(s, 'puppy', 0, 'B'), null);
@@ -64,9 +67,101 @@ test('cannot overspend, buy twice or adopt more than the house holds', () => {
   assert.ok(adopt(s, 'fox', 0, 'D'));
   assert.ok(adopt(s, 'panda', 0, 'E'));
   assert.equal(s.pets.length, 5);
-  assert.equal(adoptPrice(s), null);
-  assert.equal(adopt(s, 'bunny', 0, 'F'), null);
   assert.equal(s.coins, 1000 - 10 - 30 - 80 - 130 - 180);
+  s.coins = BAL.adoptMore - 1;
+  assert.equal(adopt(s, 'lion', 0, 'F'), null);
+  s.coins = 99999;
+  while (s.pets.length < BAL.familyMax) { assert.equal(adoptPrice(s), BAL.adoptMore); assert.ok(adopt(s, 'lion', 0, 'F')); }
+  assert.equal(adoptPrice(s), null);
+  assert.equal(adopt(s, 'bunny', 0, 'G'), null);
+  assert.equal(new Set(s.pets.map((p) => p.id)).size, BAL.familyMax);
+});
+
+// A family of n pets.
+const family = (n) => { const s = newState(); s.coins = 99999; for (let i = 0; i < n; i++) adopt(s, Object.keys(SPECIES)[i % 6], i % 3, NAMES[i]); return s; };
+
+test('five pets play at a time; a new one naps until there is room, and nobody is ever lost', () => {
+  const s = family(5);
+  assert.equal(playing(s).length, 5);
+  assert.deepEqual(s.resting, []);
+  const sixth = adopt(s, 'lion', 0, 'Sunny');
+  assert.equal(playing(s).length, BAL.roomMax);
+  assert.ok(!playing(s).includes(sixth));
+  const ids = s.pets.map((p) => p.id);
+  assert.equal(choosePlaying(s, ids), false, 'six do not fit');
+  assert.equal(choosePlaying(s, []), false, 'somebody has to stay');
+  assert.equal(choosePlaying(s, [999]), false);
+  assert.deepEqual(s.resting, [sixth.id], 'a choice that does not work changes nothing');
+  assert.ok(choosePlaying(s, [ids[5], ids[1]]));
+  assert.deepEqual(playing(s).map((p) => p.id), [ids[1], ids[5]]);
+  assert.equal(s.pets.length, 6);
+  const seventh = adopt(s, 'bunny', 0, 'Pip');
+  assert.ok(playing(s).includes(seventh), 'there was room for this one');
+});
+
+test('napping pets wish for nothing and keep everything they had', () => {
+  const s = family(8);
+  choosePlaying(s, [s.pets[6].id, s.pets[7].id]);
+  s.pets[0].friend = 30;
+  s.pets[0].wish = 'bath';
+  const before = structuredClone(s.pets.slice(0, 6));
+  const wishers = new Set();
+  const rng = seeded(3);
+  for (let i = 0; i < 2000; i++) for (const p of tick(s, 1, rng)) { wishers.add(p.id); care(s, p, p.wish, { rng }); }
+  assert.deepEqual([...wishers].sort(), [s.pets[6].id, s.pets[7].id].sort());
+  assert.deepEqual(s.pets.slice(0, 6), before);
+  assert.deepEqual(repair(structuredClone(s)).resting, s.resting, 'who is napping is saved');
+  assert.deepEqual(repair(structuredClone(s)), repair(repair(structuredClone(s))));
+});
+
+test('a save where too many pets, or none, are out is put right', () => {
+  const s = family(9);
+  s.resting = [];
+  let back = repair(structuredClone(s));
+  assert.deepEqual([back.pets.length, playing(back).length, back.resting.length], [9, 5, 4]);
+  s.resting = s.pets.map((p) => p.id);
+  back = repair(structuredClone(s));
+  assert.equal(playing(back).length, 5);
+  for (const odd of ['x', null, [77, 'cat', null]]) assert.equal(playing(repair({ ...structuredClone(s), resting: odd })).length, 5);
+});
+
+test('every kind of pet has its own menu, and its favorite is always on it', () => {
+  const known = new Set(FOODS.map((f) => f.id));
+  for (const [id, sp] of Object.entries(SPECIES)) {
+    assert.equal(new Set(sp.foods).size, 5, id);
+    for (const f of sp.foods) assert.ok(known.has(f), `${id} ${f}`);
+    for (let i = 0; i < 40; i++) { const s = newState(); const p = adopt(s, id, 0, 'A'); assert.ok(sp.foods.includes(p.favorite)); assert.deepEqual(menu(p), sp.foods); }
+  }
+  for (const f of FOODS) assert.ok(Object.values(SPECIES).some((sp) => sp.foods.includes(f.id)), `nobody eats ${f.id}`);
+  assert.equal(new Set(Object.values(SPECIES).map((sp) => sp.foods.join())).size, Object.keys(SPECIES).length);
+  // A pet from before there were menus keeps the favorite it had, wherever that came from.
+  for (let id = 1; id < 9; id++) for (const [species, sp] of Object.entries(SPECIES)) for (const favorite of ['biscuit', 'fishy', 'carrot', 'berry', 'cheese']) {
+    const m = menu({ id, species, favorite });
+    assert.ok(m.includes(favorite) && m.length === 5 && new Set(m).size === 5 && m[0] === sp.foods[0], `${species} ${favorite}`);
+  }
+});
+
+test('every tune adds up, fits its chords, and every place has enough of them', () => {
+  for (const [id, t] of Object.entries(TUNES)) {
+    let at = 0;
+    const main = []; // the first and the longest note of each bar: at least one of them belongs to the chord underneath
+    for (const [step, len] of t.notes) {
+      assert.ok(len > 0 && (step === null || (Number.isInteger(step) && step >= -7 && step <= 14)), `${id}: ${step}:${len}`);
+      const bar = Math.floor(at / t.bar);
+      if (step !== null) { main[bar] ||= [step, step, len]; if (len > main[bar][2]) main[bar] = [main[bar][0], step, len]; }
+      assert.ok((at % t.bar) + len <= t.bar, `${id}: a note runs over the end of bar ${Math.floor(at / t.bar) + 1}`);
+      at += len;
+    }
+    main.forEach(([first, long], i) => assert.ok([first, long].some((s) => [0, 2, 4, 6].includes((((s - t.bass[i]) % 7) + 7) % 7)), `${id}: bar ${i + 1} clashes with its chord`));
+    assert.equal(at, t.bar * t.bass.length, `${id} has ${at} beats for ${t.bass.length} bars`);
+    const seconds = at * t.beat;
+    assert.ok(seconds > 25 && seconds < 90, `${id} lasts ${seconds.toFixed(0)} seconds`);
+    assert.ok(Object.values(PLAYLISTS).some((l) => l.includes(id)), `${id} is never played`);
+  }
+  for (const p of PLACES) assert.ok(PLAYLISTS[p.id].length >= 3, p.id);
+  for (const l of Object.values(PLAYLISTS)) for (const id of l) assert.ok(TUNES[id], id);
+  const minutes = Object.values(TUNES).reduce((sum, t) => sum + (t.bass.length * t.bar * t.beat) / 60, 0);
+  console.log(`    ${Object.keys(TUNES).length} tunes, ${minutes.toFixed(1)} minutes of music`);
 });
 
 test('garden things need the garden first', () => {
@@ -140,7 +235,7 @@ const STAGE_1 = {
 test('a stage 1 save keeps everything and gains the new parts', () => {
   const s = repair(JSON.parse(JSON.stringify(STAGE_1)));
   for (const k of ['coins', 'nextId', 'bestTreats', 'owned']) assert.deepEqual(s[k], STAGE_1[k], k);
-  assert.deepEqual(s.settings, { ...STAGE_1.settings, season: 'auto' });
+  assert.deepEqual(s.settings, { ...STAGE_1.settings, season: 'auto', learn: 'both' });
   STAGE_1.pets.forEach((old, i) => { for (const k of ['id', 'species', 'coat', 'name', 'collar', 'favorite', 'foundFavorite', 'friend', 'wish']) assert.deepEqual(s.pets[i][k], old[k], k); });
   assert.deepEqual(s.clothes, []);
   assert.equal(s.place, 'room');
@@ -165,8 +260,9 @@ test('a stage 2 save keeps everything and gains the farm, the seasons and the re
   const s = repair(structuredClone(STAGE_2));
   assert.deepEqual([...s.owned].sort(), [...STAGE_2.owned].sort());
   assert.deepEqual([...s.clothes].sort(), [...STAGE_2.clothes].sort());
-  for (const k of ['coins', 'pets', 'place', 'plots', 'nextId', 'energy', 'bestTreats']) assert.deepEqual(s[k], STAGE_2[k], k);
-  assert.deepEqual(s.settings, { ...STAGE_2.settings, season: 'auto' });
+  for (const k of ['coins', 'place', 'plots', 'nextId', 'energy', 'bestTreats']) assert.deepEqual(s[k], STAGE_2[k], k);
+  assert.deepEqual(s.pets, STAGE_2.pets.map((p) => ({ ...p, idea: 0 })));
+  assert.deepEqual(s.settings, { ...STAGE_2.settings, season: 'auto', learn: 'both' });
   assert.equal(s.nests.length, 3);
   assert.deepEqual([s.eggs, s.chicks], [0, 0]);
   s.coins = 999;
@@ -287,7 +383,7 @@ test('the old save becomes the first child, and children never touch each other'
 });
 
 test('every id is unique and the prices make sense', () => {
-  const ids = [...ITEMS, ...OUTFITS, ...SEEDS].map((x) => x.id);
+  const ids = [...ITEMS, ...OUTFITS, ...SEEDS, ...FOODS].map((x) => x.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const x of [...ITEMS, ...OUTFITS]) assert.ok(x.price > 0 && x.say, x.id);
   for (const i of ITEMS) assert.ok(!i.needs || ITEMS.some((o) => o.id === i.needs));
@@ -304,6 +400,121 @@ test('treat game pays in range, then less until pets are cared for', () => {
   p.wish = 'cuddle';
   care(s, p, 'cuddle');
   assert.ok(finishTreats(s, 20).coins > BAL.treatTired);
+});
+
+test('adding questions stay single digit, fit their level and always offer the right number once', () => {
+  const rng = seeded(5);
+  SUMS.forEach(({ least, most }, level) => {
+    const spots = new Set();
+    for (let i = 0; i < 2000; i++) {
+      const q = sumQuestion(level, { rng });
+      assert.ok(q.a >= 1 && q.a <= 9 && q.b >= 1 && q.b <= 9 && q.answer === q.a + q.b, q.key);
+      assert.ok(q.answer >= least && q.answer <= most, `${q.key} at level ${level}`);
+      assert.ok(q.choices.length === 3 && new Set(q.choices).size === 3 && q.choices.every((c) => c >= 1), q.key);
+      assert.equal(q.choices.filter((c) => c === q.answer).length, 1);
+      spots.add(q.choices.indexOf(q.answer));
+    }
+    assert.equal(spots.size, 3, 'the right number moves around');
+  });
+  for (let i = 0; i < 200; i++) assert.ok(!['1+1', '1+2', '2+1'].includes(sumQuestion(0, { avoid: ['1+1', '1+2'], rng }).key), 'asked again too soon');
+});
+
+test('word questions show three different pictures, and only one can be right', () => {
+  const rng = seeded(9);
+  assert.equal(new Set(WORDS.map((w) => w.id)).size, WORDS.length);
+  for (const w of WORDS) for (const x of w.not || []) assert.ok(wordOf(x), `${w.id} is kept away from ${x}, which is not a word`);
+  WORD_LEVELS.forEach(({ tier, alike }, level) => {
+    const asked = new Set();
+    for (let i = 0; i < 4000; i++) {
+      const q = wordQuestion(level, { rng });
+      const three = q.choices.map(wordOf);
+      assert.ok(new Set(q.choices).size === 3 && q.choices.includes(q.answer), `${q.key}: ${q.choices}`);
+      assert.ok(three.every((w) => w.tier <= tier));
+      for (const v of three) for (const w of three) assert.ok(!v.not?.includes(w.id), `${v.id} next to ${w.id}`);
+      assert.equal(new Set(three.map((w) => w.sort)).size, alike ? 1 : 3, `${q.key}: ${q.choices}`);
+      asked.add(q.key);
+    }
+    assert.equal(asked.size, WORDS.filter((w) => w.tier <= tier).length, 'every word comes up');
+  });
+});
+
+test('questions get harder after good runs and easier after help, within limits', () => {
+  const s = newState();
+  for (let i = 0; i < BAL.learnUp - 1; i++) assert.equal(answered(s, 'adding', true), 0);
+  assert.equal(answered(s, 'adding', true), 1);
+  assert.equal(s.learn.adding.level, 1);
+  assert.equal(s.learn.words.level, 0, 'words are kept apart');
+  answered(s, 'adding', true);
+  for (let i = 0; i < BAL.learnDown; i++) answered(s, 'adding', false);
+  assert.equal(s.learn.adding.level, 0);
+  for (let i = 0; i < 10; i++) answered(s, 'adding', false);
+  assert.equal(s.learn.adding.level, 0);
+  for (let i = 0; i < 100; i++) { answered(s, 'adding', true); answered(s, 'words', true); }
+  assert.deepEqual([s.learn.adding.level, s.learn.words.level], [SUMS.length - 1, WORD_LEVELS.length - 1]);
+  assert.ok(question(s, 'adding').answer >= SUMS.at(-1).least);
+});
+
+test('a pet has a question now and then, one pet at a time, and the idea goes away by itself', () => {
+  const rng = seeded(3);
+  const s = newState();
+  for (const n of ['A', 'B', 'C']) { s.coins = 999; adopt(s, 'puppy', 0, n); }
+  choosePlaying(s, [1, 2]);
+  let on = 0;
+  let quiet = 0;
+  for (let t = 0; t < 3600; t++) {
+    const r = ponder(s, 1, rng);
+    if (r?.on) { on++; assert.ok(!r.pet.wish && r.pet.name !== 'C', 'a busy or napping pet asked'); if (on > 1) assert.ok(quiet >= BAL.ideaMin - 2, `only ${quiet} seconds apart`); quiet = 0; } else quiet++;
+    assert.ok(s.pets.filter((p) => p.idea > 0).length < 2);
+    for (const p of tick(s, 1, rng)) assert.equal(p.idea, 0, 'two thoughts at once');
+    for (const p of s.pets) if (p.wish) care(s, p, p.wish, { rng });
+  }
+  assert.ok(on >= 10 && on <= 25, `${on} questions in an hour`);
+  s.pets[0].idea = 9;
+  choosePlaying(s, [2, 3]);
+  assert.equal(ponder(s, 1, rng).on, false, 'a pet that goes for a nap stops asking');
+  s.settings.learn = 'off';
+  for (let t = 0; t < 2000; t++) assert.equal(ponder(s, 1, rng), null);
+});
+
+test('a lesson pays in full when a pet asked, else it shares its energy with the treat game', () => {
+  const s = newState();
+  const p = adopt(s, 'lion', 0, 'A');
+  p.idea = 5;
+  assert.equal(beginLesson(s, p), true);
+  assert.equal(p.idea, 0);
+  assert.ok(s.learn.wait >= BAL.ideaMin);
+  assert.equal(finishLesson(s, p, true).coins, BAL.learnCoins);
+  assert.equal(s.energy, BAL.treatEnergy);
+  assert.equal(beginLesson(s, p), false);
+  for (let i = 0; i < BAL.treatEnergy; i++) assert.equal(finishLesson(s, p, false).coins, BAL.learnCoins);
+  assert.equal(finishLesson(s, p, false).coins, BAL.treatTired);
+  p.friend = BAL.hearts[0] - 1;
+  assert.equal(finishLesson(s, p, true).heartUp, 1);
+  // A grown-up's choice
+  assert.notEqual(kindFor(s, 0), kindFor(s, 1));
+  s.settings.learn = 'words';
+  assert.deepEqual([kindFor(s, 0), kindFor(s, 1)], ['words', 'words']);
+  s.settings.learn = 'off';
+  assert.equal(kindFor(s, 0), null);
+});
+
+// Exactly what version 0.4.0 wrote.
+const STAGE_4 = JSON.parse('{"v":4,"coins":32,"pets":[{"id":1,"species":"puppy","coat":0,"name":"Max","collar":"#ef5d7a","favorite":"biscuit","foundFavorite":false,"friend":0,"wish":null,"wishIn":3,"queue":["food","bath","play","cuddle"],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":null},"tricks":{}},{"id":2,"species":"lion","coat":2,"name":"Sunny","collar":"#3fa7d6","favorite":"melon","foundFavorite":false,"friend":31,"wish":"play","wishIn":3,"queue":[],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":null},"tricks":{}},{"id":3,"species":"bunny","coat":1,"name":"Pip","collar":"#59b36a","favorite":"lettuce","foundFavorite":false,"friend":0,"wish":null,"wishIn":3,"queue":[],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":null},"tricks":{}},{"id":4,"species":"panda","coat":0,"name":"Bao","collar":"#f2b632","favorite":"bun","foundFavorite":false,"friend":0,"wish":null,"wishIn":3,"queue":[],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":null},"tricks":{}},{"id":5,"species":"fox","coat":1,"name":"Maple","collar":"#9b6bd3","favorite":"sausage","foundFavorite":false,"friend":0,"wish":null,"wishIn":3,"queue":[],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":null},"tricks":{}},{"id":6,"species":"lion","coat":0,"name":"Leo","collar":"#ff8a4c","favorite":"fishy","foundFavorite":true,"friend":0,"wish":null,"wishIn":3,"queue":[],"recent":[],"cool":{},"wear":{"head":null,"face":null,"neck":null,"back":null},"tricks":{}}],"resting":[1,4,5],"owned":["garden"],"clothes":[],"place":"room","plots":[{"seed":null,"stage":0,"dry":false,"wait":0},{"seed":null,"stage":0,"dry":false,"wait":0},{"seed":null,"stage":0,"dry":false,"wait":0}],"nests":[0,12,24],"eggs":0,"chicks":0,"nextId":7,"energy":2,"bestTreats":0,"restUntil":0,"seen":0,"settings":{"sound":true,"music":true,"voice":true,"sleepyMinutes":15,"season":"winter"}}');
+
+test('a 0.4.0 save keeps everything and can learn too; damaged learning is put right', () => {
+  const old = STAGE_4;
+  const s = repair(structuredClone(old));
+  for (const k of ['coins', 'resting', 'owned', 'clothes', 'place', 'plots', 'nests', 'nextId', 'energy']) assert.deepEqual(s[k], old[k], k);
+  assert.deepEqual(s.pets, old.pets.map((p) => ({ ...p, idea: 0 })));
+  assert.deepEqual(s.settings, { ...old.settings, learn: 'both' });
+  assert.equal(s.settings.learn, 'both');
+  assert.deepEqual(s.learn, newState().learn);
+  assert.equal(s.pets[0].idea, 0);
+  const bad = repair({ ...old, settings: { learn: 'maths' }, learn: { adding: { level: 99, run: 'x' }, words: null, rounds: -4, wait: 1e9 } });
+  assert.deepEqual(bad.learn, { adding: { level: SUMS.length - 1, run: 0 }, words: { level: 0, run: 0 }, rounds: 0, wait: BAL.ideaMax });
+  assert.equal(bad.settings.learn, 'both');
+  s.learn = { adding: { level: 3, run: 2 }, words: { level: 1, run: -1 }, rounds: 7, wait: 12 };
+  assert.deepEqual(repair(JSON.parse(JSON.stringify(s))).learn, s.learn);
 });
 
 test('damaged saves are repaired or refused', () => {
@@ -370,6 +581,7 @@ test('everything the game says has a recording', () => {
   const aloud = (p) => p.say || p;
   for (const f of [lines.coins, lines.need, lines.caught]) for (let i = f === lines.need ? 1 : 0; i < 2000; i++) assert.ok(said.includes(aloud(f(i))), `${f.name} ${i}`);
   assert.equal(lines.coins(250).text, 'You have 250 coins.');
+  for (let i = 1; i <= 18; i++) assert.ok(said.includes(lines.count(i).say), `count ${i}`);
   assert.ok(NAMES.every((n) => list[`${n}!`.toLowerCase()]));
 });
 

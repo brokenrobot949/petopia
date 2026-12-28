@@ -4,7 +4,7 @@ import { rand, pick, clamp, lerp, ell, ink, rr, heart } from '../art/draw.js';
 import { drawFood } from '../art/things.js';
 import { drawPet } from '../art/pet.js';
 import { BASE, SNAP, poseTarget } from '../world/poses.js';
-import { FOODS } from '../../data/items.js';
+import { menu } from '../core/rules.js';
 import { BAL } from '../../data/balance.js';
 import * as sound from '../audio/sound.js';
 
@@ -13,6 +13,7 @@ export class Treats {
     this.w = world;
     this.a = actor;
     this.done = done;
+    this.menu = menu(actor.pet); // only things this pet likes to eat fall down
     this.x = 0;
     this.goal = 0;
     this.dir = 1;
@@ -58,7 +59,7 @@ export class Treats {
       const last = this.treats[this.treats.length - 1]?.x ?? 0;
       const special = Math.random() < 0.16;
       this.treats.push({
-        id: special ? this.a.pet.favorite : pick(FOODS).id,
+        id: special ? this.a.pet.favorite : pick(this.menu),
         special,
         x: clamp(last + rand(-430, 430), -reach + 20, reach - 20),
         y: this.w.view.y0 - 40,

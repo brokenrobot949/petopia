@@ -1,6 +1,7 @@
 // Buttons, trays and cards on top of the room. Big pictures first, words second.
 import { drawIcon } from '../art/icons.js';
 import { drawPet } from '../art/pet.js';
+import { drawWord } from '../art/words.js';
 import { portrait } from '../world/poses.js';
 import { ITEMS, FOODS, SEEDS } from '../../data/items.js';
 import { OUTFITS } from '../../data/outfits.js';
@@ -8,14 +9,16 @@ import { TRICKS } from '../../data/tricks.js';
 import { SPECIES, COLLARS, NAMES } from '../../data/pets.js';
 import { PLACES, isPlace, SEASONS } from '../../data/places.js';
 import { BAL } from '../../data/balance.js';
+import { SUMS } from '../../data/learn.js';
 import { LINES, PET_LINES, coins, need as needCoins, caught as treatsCaught, kind as petKind, favorite, needsHearts } from '../../data/lines.js';
-import { adoptPrice, adopt, buy, buyOutfit, wear, knows, heartsOf, finishTreats } from '../core/rules.js';
+import { adoptPrice, adopt, playing, choosePlaying, menu, buy, buyOutfit, wear, knows, heartsOf, finishTreats, LEARN } from '../core/rules.js';
 import { backupFile, readBackup, save, wipe, current, players, peek } from '../core/save.js';
 import * as photos from '../core/photos.js';
 import { Treats } from '../games/treats.js';
 import { tuck } from '../world/activities.js';
 import { plantSeed } from '../world/garden.js';
 import { startTrick } from '../world/tricks.js';
+import { answerLearn, repeat } from '../world/learn.js';
 import { BASES } from '../world/world.js';
 import { THINGS } from '../art/things.js';
 import { drawPostcard } from '../art/places.js';
@@ -34,7 +37,7 @@ function el(tag, cls, ...kids) {
 }
 
 // A picture drawn at the size it is shown.
-function pic(name, size = 100) {
+function pic(name, size = 100, draw = drawIcon) {
   const c = document.createElement('canvas');
   const d = Math.min(2, devicePixelRatio || 1);
   c.width = c.height = size * d;
@@ -43,7 +46,7 @@ function pic(name, size = 100) {
   const x = c.getContext('2d');
   x.scale(d, d);
   x.translate(size / 2, size / 2);
-  drawIcon(x, name, size);
+  draw === drawIcon ? drawIcon(x, name, size) : draw(x, name, size);
   return c;
 }
 
@@ -100,7 +103,7 @@ export class UI {
     this.shown = Math.max(0, this.state.coins - flying);
     this.showCoins();
     this.showPlace();
-    const wanted = new Set(this.state.pets.map((p) => p.wish));
+    const wanted = new Set(playing(this.state).map((p) => p.wish || (p.idea > 0 ? 'learn' : null)));
     for (const b of $('tray').querySelectorAll('[data-kind]')) b.classList.toggle('wanted', wanted.has(b.dataset.kind));
     const cheapest = Math.min(adoptPrice(this.state) ?? Infinity, ...ITEMS.filter((i) => !this.state.owned.includes(i.id) && this.unlocked(i)).map((i) => i.price));
     $('corner').firstChild.classList.toggle('wanted', this.state.pets.length > 0 && this.state.coins >= cheapest);
@@ -175,21 +178,31 @@ export class UI {
     if (name !== 'tricks' && this.world.lesson) { const { a } = this.world.lesson; this.world.lesson = null; a.run(null); }
     const tray = $('tray');
     tray.replaceChildren();
+    this.tidyPics();
     tray.hidden = name === 'none';
+    tray.classList.remove('answered');
     // No shopping in the middle of a bath, a game or a nap.
-    document.body.classList.toggle('hushed', name === 'none' || name === 'sleep');
+    document.body.classList.toggle('hushed', ['none', 'sleep', 'learn'].includes(name));
     const add = (b, kind) => { if (kind) b.dataset.kind = kind; tray.append(b); return b; };
     const back = () => add(button('back', '', () => this.showTray('main'), 'small'));
     const w = this.world;
     if (name === 'main') {
-      add(button('food', 'Food', () => this.showTray('food')), 'food');
+      add(button('food', 'Food', () => this.openFood()), 'food');
       add(button('bath', 'Bath', () => w.startBath()), 'bath');
       add(button('play', 'Play', () => this.showTray('play')), 'play');
       add(button('sleep', 'Sleep', () => w.startSleep()), 'sleep');
       add(button('vet', 'Vet', () => w.startVet()), 'vet');
+      if (this.state.settings.learn !== 'off') add(button('learn', 'Learn', () => w.startLearn()), 'learn');
+    } else if (name === 'learn') {
+      add(button('back', '', () => w.stopLearn(), 'small'));
+      const q = w.learn?.q;
+      for (const c of q ? q.choices : [0, 0, 0]) add(this.answerButton(q, c));
+      add(button('listen', '', () => repeat(w), 'small')).setAttribute('aria-label', 'Say it again');
     } else if (name === 'food') {
       back();
-      for (const f of FOODS) this.draggable(add(button(f.id, f.name, null)), f.id, this.foodDrag(f.id));
+      if (!w.actors.includes(this.diner)) this.diner = w.helper('food');
+      add(this.dinerButton(this.diner));
+      for (const id of menu(this.diner.pet)) this.draggable(add(button(id, FOODS.find((f) => f.id === id).name, null)), id, this.foodDrag(id));
     } else if (name === 'play') {
       back();
       add(button('bubbles', 'Bubbles', () => { if (!w.soapParty) w.startBubbles(); this.showTray('main'); }));
@@ -208,6 +221,51 @@ export class UI {
       add(button('sun', 'Wake up', () => w.wakeUp()));
     }
     this.refresh();
+  }
+
+  // ---------- answers at the chalkboard ----------
+
+  // A big number, or the picture of a word. Before the first question the places are kept empty.
+  answerButton(q, c) {
+    const b = el('button', `btn answer ${q ? '' : 'empty'}`, !q ? null : q.kind === 'adding' ? el('b', '', String(c)) : pic(c, 130, drawWord));
+    b.type = 'button';
+    b.dataset.answer = c;
+    b.setAttribute('aria-label', String(c));
+    return q ? onTap(b, () => answerLearn(this.world, c)) : b;
+  }
+
+  // how: tried (not this one), glow (have a look at this one) or right.
+  markAnswer(choice, how) {
+    const b = $('tray').querySelector(`[data-answer="${choice}"]`);
+    if (!b) return;
+    b.classList.remove(how);
+    void b.offsetWidth; // so that it shakes again
+    b.classList.add(how);
+    if (how === 'right') $('tray').classList.add('answered');
+  }
+
+  hideAnswers() { for (const b of $('tray').querySelectorAll('.answer')) b.classList.add('empty'); }
+
+  // ---------- food ----------
+
+  // Every pet has its own menu. The tray shows whose it is; tapping another pet shows theirs instead.
+  openFood(a = this.world.helper('food')) {
+    this.diner = this.world.selected = a;
+    this.showTray('food');
+    this.say(PET_LINES.menu, { name: a.pet.name });
+  }
+
+  // The face of the pet about to be fed. Tapping it goes round to the next pet.
+  dinerButton(a) {
+    const { actors } = this.world;
+    const b = el('button', 'btn diner', this.petPic(() => a.pet, 120, () => 'beg', true));
+    b.type = 'button';
+    b.setAttribute('aria-label', `Food for ${a.pet.name}`);
+    return onTap(b, () => {
+      const next = actors[(actors.indexOf(a) + 1) % actors.length];
+      sound.play(next.voice);
+      this.openFood(next);
+    });
   }
 
   openSeeds(i) {
@@ -249,8 +307,9 @@ export class UI {
     });
   }
 
-  // Another pet was tapped: teach that one instead.
+  // Another pet was tapped: feed or teach that one instead.
   picked(a) {
+    if (this.trayName === 'food' && a !== this.diner) { this.openFood(a); return; }
     if (this.trayName !== 'tricks' || a === this.student) return;
     this.student = a;
     this.showTray('tricks');
@@ -304,10 +363,10 @@ export class UI {
     const w = this.world;
     const done = () => { if (this.trayName === 'food') this.showTray('main'); };
     return {
-      start: (p) => w.holdFood(id, p.x, p.y),
+      start: (p) => w.holdFood(id, p.x, p.y, this.diner),
       move: (p) => w.moveFood(p.x, p.y),
       end: (p, home) => { w.moveFood(p.x, p.y); w.dropFood(home); if (!home) done(); },
-      tap: () => { const a = w.helper('food'); w.tossFood(id, a.x + (a.x > 0 ? -1 : 1) * 190, 330, a); done(); },
+      tap: () => { const a = w.actors.includes(this.diner) && w.free(this.diner) ? this.diner : w.helper('food'); w.tossFood(id, a.x + (a.x > 0 ? -1 : 1) * 190, 330, a); done(); },
     };
   }
 
@@ -335,9 +394,10 @@ export class UI {
   // Tapping a pet's thought bubble does what it wishes for.
   grant(kind, a) {
     const w = this.world;
-    if (kind === 'food' || kind === 'play') { sound.play('tap'); this.showTray(kind); } else if (kind === 'bath') w.startBath(a);
+    if (kind === 'food') { sound.play('tap'); this.openFood(a); } else if (kind === 'play') { sound.play('tap'); this.showTray(kind); } else if (kind === 'bath') w.startBath(a);
     else if (kind === 'sleep') w.startSleep(a);
     else if (kind === 'vet') w.startVet(a);
+    else if (kind === 'learn') { sound.play('tap'); w.startLearn(a); }
     else { sound.play(a.voice); this.say(PET_LINES.rub, { name: a.pet.name }); }
   }
 
@@ -387,13 +447,13 @@ export class UI {
     if (close) panel.append(button('close', '', () => this.closeSheet(), 'small close'));
     $('sheet').replaceChildren(panel);
     $('sheet').hidden = false;
-    for (const c of this.anims.keys()) if (!c.isConnected) this.anims.delete(c);
+    this.tidyPics();
   }
 
   closeSheet() {
-    this.anims.clear();
     $('sheet').hidden = true;
     $('sheet').replaceChildren();
+    this.tidyPics();
     this.canClose = false;
     const f = this.onClose;
     this.onClose = null;
@@ -402,22 +462,31 @@ export class UI {
 
   get sheetOpen() { return !$('sheet').hidden; }
 
+  // Forget the live pictures that are no longer on the screen.
+  tidyPics() { for (const c of this.anims.keys()) if (!c.isConnected) this.anims.delete(c); }
+
   // A live picture of a pet. `look` is read every frame, so colors can change while it is showing.
-  petPic(look, size = 190, act = () => 'sit') {
+  // close: only the head and shoulders.
+  petPic(look, size = 190, act = () => 'sit', close = false) {
     const c = document.createElement('canvas');
     const d = Math.min(2, devicePixelRatio || 1);
     c.width = c.height = size * d;
     c.className = 'petpic';
     const x = c.getContext('2d');
     const o = Math.random() * 9;
+    let drawn = 0;
     this.anims.set(c, (t) => {
       const l = look();
+      const asleep = act() === 'sleep';
+      if (asleep && drawn > 0 && t - drawn < 0.12) return; // a sleeping pet hardly moves, so there can be many of them
+      drawn = asleep ? t : 0;
       x.setTransform(d, 0, 0, d, 0, 0);
       x.clearRect(0, 0, size, size);
-      const s = size / (l.wear?.head ? 385 : l.species === 'bunny' ? 375 : 320); // leave room for long ears and hats
-      x.translate(size / 2 - 12 * s, size * 0.94);
+      const tall = l.wear?.head ? 385 : l.species === 'bunny' ? 375 : 320; // leave room for long ears and hats
+      const s = close ? size / (tall * 0.72) : size / (asleep ? 350 : tall);
+      if (close) x.translate(size / 2 - 28 * s, size + 78 * s); else x.translate(size / 2 - (asleep ? 26 : 12) * s, size * 0.94);
       x.scale(s, s);
-      drawPet(x, { species: l.species, coat: SPECIES[l.species].coats[l.coat] }, portrait(t + o, act()), { collar: l.collar, wear: l.wear, t: t + o });
+      drawPet(x, { species: l.species, coat: SPECIES[l.species].coats[l.coat] }, portrait(t + o, act()), { collar: l.collar, wear: asleep ? { ...l.wear, face: null } : l.wear, blanket: asleep ? '#8fb8ff' : null, t: t + o });
     });
     return c;
   }
@@ -514,7 +583,7 @@ export class UI {
     // Trying on: a picked outfit shows on the pet before it is bought.
     const trying = OUTFITS.find((o) => o.id === picked);
     const look = () => (trying ? { ...pet, wear: { ...pet.wear, [trying.slot]: trying.id } } : pet);
-    const others = state.pets.length < 2 ? null : el('div', 'heads', ...state.pets.map((p) => onTap(
+    const others = playing(state).length < 2 ? null : el('div', 'heads', ...playing(state).map((p) => onTap(
       el('button', `head ${p === pet ? 'on' : ''}`, this.petPic(() => p, 90)), () => { sound.play(SPECIES[p.species].sound); this.world.selected = this.world.actorOf(p); this.openWardrobe(p); })));
     this.openSheet(el('div', 'stack', this.tabs('clothes'), el('div', 'wardrobe',
       el('div', 'model', this.petPic(look, 270, () => (this.t < (this.glad || 0) ? 'joy' : 'sit')), el('b', 'name', pet.name), others), grid)), { title: 'Dress up', cls: 'wide', purse: true });
@@ -525,7 +594,8 @@ export class UI {
   openPets() {
     const { state } = this;
     const row = el('div', 'petrow');
-    for (const p of state.pets) {
+    const napping = state.pets.filter((p) => !playing(state).includes(p));
+    for (const p of playing(state)) {
       let joy = 0;
       const card = el('div', 'petcard', this.petPic(() => p, 190, () => (this.t < joy ? 'joy' : 'sit')),
         el('b', 'name', p.name), this.hearts(heartsOf(p)),
@@ -540,6 +610,13 @@ export class UI {
       });
       row.append(card);
     }
+    // Once the room is full, a second row shows who is napping, and the way to swap them.
+    const second = state.pets.length < BAL.roomMax ? null : el('div', 'petrow second');
+    if (napping.length) {
+      const nap = el('button', 'naps', pic('swap', 80), ...napping.slice(0, 5).map((p) => this.petPic(() => p, 120, () => 'sleep')), napping.length > 5 ? el('b', '', `+${napping.length - 5}`) : null);
+      nap.setAttribute('aria-label', 'Choose who is playing');
+      second.append(onTap(nap, () => { sound.play('tap'); this.openTeam(); }));
+    }
     const cost = adoptPrice(state);
     if (cost !== null) {
       const ok = state.coins >= cost;
@@ -548,9 +625,60 @@ export class UI {
         if (ok) this.openAdopt();
         else { sound.play('no'); this.say(needCoins(cost - state.coins)); }
       });
-      row.append(card);
+      (second || row).append(card);
     }
-    this.openSheet(el('div', 'stack', row, el('div', 'bottom low', button('album', 'Photos', () => this.openAlbum(), 'small'), button('players', 'Players', () => this.game.toStart(), 'small'))), { title: 'My Pets', cls: 'wide' });
+    this.openSheet(el('div', 'stack', row, second?.childNodes.length ? second : null, el('div', 'bottom low', button('album', 'Photos', () => this.openAlbum(), 'small'), button('players', 'Players', () => this.game.toStart(), 'small'))), { title: 'My Pets', cls: 'wide' });
+  }
+
+  // Who is out playing, and who naps in the pet house. Tapping a pet swaps it over.
+  // fresh: a pet that was adopted just now, while the room was already full.
+  openTeam(fresh = null) {
+    const { state } = this;
+    const chosen = new Set([...playing(state).map((p) => p.id), ...(fresh ? [fresh.id] : [])]);
+    const seats = el('div', 'seats');
+    const go = button('yes', '', () => {
+      choosePlaying(state, [...chosen]);
+      this.closeSheet();
+      this.world.changeTeam();
+      if (fresh && this.world.actorOf(fresh)) this.world.addPet(fresh);
+      sound.play(fresh ? 'fanfare' : 'heart');
+      this.game.changed();
+    }, 'go');
+    const cards = [...(fresh ? [fresh] : []), ...playing(state), ...state.pets.filter((p) => p !== fresh && !playing(state).includes(p))].map((p) => {
+      let joy = 0;
+      const out = () => chosen.has(p.id);
+      const card = el('button', 'mate', this.petPic(() => p, 170, () => (!out() ? 'sleep' : this.t < joy ? 'joy' : 'sit')), el('b', 'name', p.name), el('span', 'badge'));
+      card.dataset.pet = p.id;
+      onTap(card, () => {
+        if (out() && chosen.size === 1) { sound.play('no'); this.say(LINES.oneStays); return; }
+        if (!out() && chosen.size >= BAL.roomMax) {
+          sound.play('no');
+          this.say(LINES.roomFull);
+          seats.classList.remove('nudge');
+          void seats.offsetWidth;
+          seats.classList.add('nudge');
+          return;
+        }
+        if (out()) { chosen.delete(p.id); sound.play('yawn'); } else { chosen.add(p.id); joy = this.t + 1.4; sound.play(SPECIES[p.species].sound); }
+        show();
+      });
+      return { p, card };
+    });
+    // One seat for each pet that fits in the room, so it is easy to see when it is full.
+    const show = () => {
+      seats.replaceChildren(...Array.from({ length: Math.max(BAL.roomMax, chosen.size) }, (_, i) => el('i', i >= BAL.roomMax ? 'over' : i < chosen.size ? 'taken' : '', i < chosen.size ? pic('pets', 44) : null)));
+      seats.setAttribute('aria-label', `${chosen.size} of ${BAL.roomMax} playing`);
+      for (const { p, card } of cards) {
+        const out = chosen.has(p.id);
+        card.classList.toggle('out', out);
+        card.setAttribute('aria-pressed', out);
+        card.lastChild.replaceChildren(pic(out ? 'yes' : 'sleep', 34));
+      }
+      go.disabled = chosen.size > BAL.roomMax;
+    };
+    show();
+    this.openSheet(el('div', 'stack', el('div', 'seatrow', seats, go), el('div', 'team', ...cards.map((c) => c.card))), { title: 'Who is playing?', cls: 'wide', close: !fresh });
+    if (fresh) this.say([PET_LINES.home, LINES.roomFull], { name: fresh.name }); else this.say(LINES.whoPlays);
   }
 
   openAdopt(first = false) {
@@ -602,6 +730,7 @@ export class UI {
       if (!pet) return;
       pet.collar = choice.collar;
       this.closeSheet();
+      if (!playing(this.state).includes(pet)) { sound.play('fanfare'); this.game.changed(); this.openTeam(pet); return; }
       sound.play('fanfare');
       this.world.addPet(pet);
       this.game.changed();
@@ -622,7 +751,10 @@ export class UI {
     input.addEventListener('input', () => choose(input.value.trim(), null));
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
     const deal = () => {
-      const pool = NAMES.filter((n) => !used.has(n)).sort(() => Math.random() - 0.5).slice(0, 6);
+      // In a very big family the unused names run low. Then a brother's or sister's pet may have the same one.
+      const mine = new Set(this.state.pets.map((p) => p.name));
+      const unused = NAMES.filter((n) => !used.has(n));
+      const pool = (unused.length < 6 ? NAMES.filter((n) => !mine.has(n)) : unused).sort(() => Math.random() - 0.5).slice(0, 6);
       grid.replaceChildren(...pool.map((n) => {
         const b = el('button', 'namebtn', n);
         return onTap(b, () => { input.value = ''; choose(n, b); sound.play('pop'); this.say(null, { name: n }); });
@@ -719,6 +851,13 @@ export class UI {
       const b = el('button', `chip ${s.season === id ? 'on' : ''}`, id === 'auto' ? 'By the date' : id[0].toUpperCase() + id.slice(1));
       return onTap(b, () => { s.season = id; for (const o of seasons.children) o.classList.toggle('on', o === b); this.world.newSeason(); save1(); });
     }));
+    const howFar = el('p', 'note');
+    const tellFar = () => { howFar.textContent = s.learn === 'off' ? 'The pets will not ask any questions.' : `Now and then a pet has a question, and there is a Learn button. Questions get harder or easier to suit your child.${s.learn === 'words' ? '' : ` Right now: adding up to ${SUMS[state.learn.adding.level].most}.`}`; };
+    const learning = el('div', 'chips', ...LEARN.map((id) => {
+      const b = el('button', `chip ${s.learn === id ? 'on' : ''}`, { both: 'Both', adding: 'Adding', words: 'Words', off: 'Off' }[id]);
+      return onTap(b, () => { s.learn = id; for (const o of learning.children) o.classList.toggle('on', o === b); tellFar(); if (this.trayName === 'main') this.showTray('main'); save1(); });
+    }));
+    tellFar();
     const note = el('p', 'note');
     const act = (text, fn, cls = '') => onTap(el('button', `chip ${cls}`, text), fn);
     const file = el('input');
@@ -745,6 +884,7 @@ export class UI {
       toggle('sound', 'Sound effects'), toggle('music', 'Music'), toggle('voice', 'Spoken words'),
       el('div', 'line tall', el('span', '', 'Pets get sleepy after'), times),
       el('p', 'note', `When the time is up, the pets ask for bed. Once they are tucked in, they sleep for ${BAL.restMinutes} minutes.`),
+      el('div', 'line tall', el('span', '', 'Learning'), learning), howFar,
       el('div', 'line tall', el('span', '', 'Season'), seasons),
       resting ? el('div', 'line', el('span', '', 'Pets are resting'), act('Wake them now', () => { this.closeSheet(); game.endRest(); })) : null,
       names.length ? el('div', 'line tall', el('span', '', 'Names'), el('div', 'chips', ...names)) : null,

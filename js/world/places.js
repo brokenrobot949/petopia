@@ -5,6 +5,7 @@ import { THINGS, drawFood } from '../art/things.js';
 import { PADS, SHROOM_COLORS, drawChick, drawFairy, inLake } from '../art/places.js';
 import { pickEgg, finishGame } from '../core/rules.js';
 import { BAL } from '../../data/balance.js';
+import { FOODS } from '../../data/items.js';
 import { LINES } from '../../data/lines.js';
 import { splash, shakeDry } from './garden.js';
 import * as sound from '../audio/sound.js';
@@ -656,6 +657,7 @@ export function tapSmall(w, x, y) {
 
 // Food let go over an animal is for them.
 export function feedFriend(w, food) {
+  if (FOODS.find((f) => f.id === food.id)?.petsOnly) return false;
   const th = Object.values(w.things).find((o) => THINGS[o.id].eats && w.over(o, food.x, food.y, 20));
   if (!th) return false;
   th.eat = 1.6;

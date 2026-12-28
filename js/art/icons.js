@@ -90,6 +90,10 @@ export const ICONS = {
     c.rotate(0.75); rr(c, -11, -38, 22, 12, 4); ink(c, '#ff9fb2', L, 3); c.beginPath(); c.rect(-11, -26, 22, 46); ink(c, '#ffd65c', L, 3);
     c.beginPath(); c.moveTo(-11, 20); c.lineTo(11, 20); c.lineTo(0, 40); c.closePath(); ink(c, '#ffe6c4', L, 3); c.beginPath(); c.moveTo(-4, 33); c.lineTo(4, 33); c.lineTo(0, 40); c.closePath(); ink(c, L);
   },
+  swap(c) { // one comes in, one goes out
+    c.lineCap = c.lineJoin = 'round';
+    for (const [a, color] of [[0, '#55b86a'], [PI, '#6c8fe0']]) { c.save(); c.rotate(a); c.beginPath(); c.arc(0, 0, 27, PI * 1.08, PI * 1.82); c.strokeStyle = color; c.lineWidth = 11; c.stroke(); c.translate(cos(PI * 1.86) * 27, sin(PI * 1.86) * 27); c.rotate(PI * 0.4); c.beginPath(); c.moveTo(-3, -14); c.lineTo(17, 0); c.lineTo(-3, 14); c.closePath(); c.fillStyle = color; c.lineWidth = 5; c.stroke(); c.fill(); c.restore(); }
+  },
   heartEmpty(c) { heart(c, 0, 0, 33); ink(c, '#f0e2e4', '#cdb6bd', 3); },
   sponge(c) { drawSponge(c); },
   flower(c) { drawPlant(c, 'flower', 100); },
@@ -138,6 +142,18 @@ export const ICONS = {
     c.beginPath(); c.moveTo(18, 30); c.lineTo(20, 16); c.lineTo(28, 16); c.lineTo(30, 30); c.closePath(); ink(c, '#fff4e2', L, 2.5); c.beginPath(); c.moveTo(11, 18); c.bezierCurveTo(11, 0, 37, 0, 37, 18); c.closePath(); ink(c, '#ff7f9d', L, 2.5);
   },
   vet(c) { drawBag(c); },
+  learn(c) { // a bright idea
+    c.strokeStyle = '#ffb547'; c.lineWidth = 6; c.lineCap = 'round';
+    for (const a of [-2.75, -2.2, -PI / 2, -0.94, -0.39]) { c.beginPath(); c.moveTo(cos(a) * 34, -9 + sin(a) * 34); c.lineTo(cos(a) * 43, -9 + sin(a) * 43); c.stroke(); }
+    c.beginPath(); c.moveTo(-11, 21); c.bezierCurveTo(-12, 8, -26, 4, -26, -10); c.bezierCurveTo(-26, -44, 26, -44, 26, -10); c.bezierCurveTo(26, 4, 12, 8, 11, 21); c.closePath(); ink(c, '#ffe27a', L, 3);
+    c.strokeStyle = '#d98f2b'; c.lineWidth = 3.5; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-5, 18); c.lineTo(-9, -4); c.lineTo(0, 3); c.lineTo(9, -4); c.lineTo(5, 18); c.stroke();
+    ell(c, -13, -20, 5, 8, 0.6); c.fillStyle = 'rgba(255,255,255,0.85)'; c.fill();
+    rr(c, -12, 21, 24, 15, 5); ink(c, '#c9d4e6', L, 3); c.strokeStyle = '#8d9bb5'; c.lineWidth = 3; c.beginPath(); c.moveTo(-9, 28.5); c.lineTo(9, 28.5); c.stroke();
+  },
+  listen(c) { // say it again
+    c.beginPath(); c.moveTo(-38, -13); c.lineTo(-22, -13); c.lineTo(0, -32); c.lineTo(0, 32); c.lineTo(-22, 13); c.lineTo(-38, 13); c.closePath(); ink(c, '#8fb8ff', L, 3.5);
+    c.strokeStyle = L; c.lineWidth = 7; c.lineCap = 'round'; for (const r of [15, 30]) { c.beginPath(); c.arc(4, 0, r, -0.85, 0.85); c.stroke(); }
+  },
   hunt(c) { // a duckling behind the reeds
     c.save(); c.translate(-4, 24); drawDuckling(c, 0, 1.75); c.restore();
     c.lineCap = 'round'; for (const [x, a] of [[-24, -0.3], [-8, -0.05], [9, 0.1], [25, 0.32]]) { c.save(); c.translate(x, 38); c.rotate(a); c.beginPath(); c.moveTo(-8, 0); c.quadraticCurveTo(-5, -28, 0, -44); c.quadraticCurveTo(6, -28, 8, 0); c.closePath(); ink(c, '#6fbb6e', '#3f7d49', 2.5); c.restore(); }

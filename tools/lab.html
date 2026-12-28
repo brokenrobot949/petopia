@@ -4,24 +4,35 @@
 <script type="module">
 // lab.html          every species in many poses
 // lab.html?wear     every species in every outfit
-// lab.html?icons    every button picture
+// lab.html?icons    every button picture and every food
+// lab.html?words    the picture for every word, and the empty chalkboard
 import { SPECIES, COLLARS } from '../data/pets.js';
 import { OUTFITS } from '../data/outfits.js';
-import { ITEMS } from '../data/items.js';
+import { ITEMS, FOODS } from '../data/items.js';
 import { drawPet } from '../js/art/pet.js';
 import { drawIcon, ICONS } from '../js/art/icons.js';
+import { drawWord } from '../js/art/words.js';
+import { BOARD, drawStars } from '../js/art/board.js';
+import { WORDS } from '../data/learn.js';
 import { poseTarget } from '../js/world/poses.js';
 const c = document.getElementById('c'), x = c.getContext('2d');
 const label = (s) => { x.fillStyle = '#333'; x.font = '26px sans-serif'; x.textAlign = 'center'; x.fillText(s, 0, 40); };
 if (location.search === '?icons') {
-  c.width = 1400; c.height = 900;
-  [...Object.keys(ICONS), ...OUTFITS.map((o) => o.id), ...ITEMS.map((i) => i.id)].forEach((id, i) => {
+  c.width = 1400; c.height = 1250;
+  [...Object.keys(ICONS), ...OUTFITS.map((o) => o.id), ...ITEMS.map((i) => i.id), ...FOODS.map((f) => f.id)].forEach((id, i) => {
     x.save(); x.translate(60 + (i % 12) * 115, 60 + Math.floor(i / 12) * 130); x.fillStyle = '#fff8ec'; x.fillRect(-52, -52, 104, 104); drawIcon(x, id, 90); x.scale(0.5, 0.5); x.translate(0, 90); label(id); x.restore();
   });
+} else if (location.search === '?words') {
+  c.width = 1180; c.height = 1100;
+  WORDS.forEach(({ id }, i) => {
+    x.save(); x.translate(62 + (i % 9) * 131, 60 + Math.floor(i / 9) * 122); x.fillStyle = '#fff8ec'; x.fillRect(-58, -58, 116, 116); drawWord(x, id, 100); x.scale(0.5, 0.5); x.translate(0, 74); label(id); x.restore();
+  });
+  x.translate(400, 1080); x.scale(0.7, 0.7); BOARD.back(x, {}, 0); drawStars(x, 1, 3);
+  x.translate(560, -350); drawIcon(x, 'learn', 220); x.translate(260, 0); drawIcon(x, 'listen', 200);
 } else {
   const wear = location.search === '?wear';
   const list = wear ? OUTFITS.map((o) => o.id) : ['stand', 'walk', 'sit', 'lie', 'sleep', 'joy', 'dig', 'paw', 'dance', 'tumble', 'tilt', 'ride'];
-  c.width = 1500; c.height = 900;
+  c.width = 1500; c.height = 1090;
   Object.entries(SPECIES).forEach(([species, s], row) => list.forEach((id, i) => {
     x.save(); x.translate(60 + i * 125, 155 + row * 175); x.scale(0.46, 0.46);
     const slot = wear && OUTFITS.find((o) => o.id === id).slot;

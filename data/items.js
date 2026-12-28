@@ -29,12 +29,26 @@ export const ITEMS = [
   { id: 'pot', name: 'Rainbow Pot', price: 70, tab: 'forest', needs: 'forest', say: 'A rainbow pot! What color will your pet turn?' },
 ];
 
+// Everything there is to eat, drawn in js/art/things.js FOOD_ART. Which pet gets offered what: `foods` in pets.js.
+// petsOnly: not for the animals at the pond and the farm.
 export const FOODS = [
   { id: 'biscuit', name: 'Biscuit', many: 'biscuits' },
   { id: 'fishy', name: 'Fish', many: 'fish' },
   { id: 'carrot', name: 'Carrot', many: 'carrots' },
   { id: 'berry', name: 'Strawberry', many: 'strawberries' },
   { id: 'cheese', name: 'Cheese', many: 'cheese' },
+  { id: 'sausage', name: 'Sausage', many: 'sausages', petsOnly: true },
+  { id: 'egg', name: 'Egg', many: 'boiled eggs', petsOnly: true },
+  { id: 'milk', name: 'Milk', many: 'milk' },
+  { id: 'shrimp', name: 'Shrimp', many: 'shrimp' },
+  { id: 'meatball', name: 'Meatball', many: 'meatballs', petsOnly: true },
+  { id: 'lettuce', name: 'Lettuce', many: 'lettuce' },
+  { id: 'apple', name: 'Apple', many: 'apples' },
+  { id: 'blueberry', name: 'Blueberry', many: 'blueberries' },
+  { id: 'bamboo', name: 'Bamboo', many: 'bamboo' },
+  { id: 'bun', name: 'Bun', many: 'buns' },
+  { id: 'melon', name: 'Melon', many: 'melons' },
+  { id: 'steak', name: 'Steak', many: 'steak', petsOnly: true },
 ];
 
 // What grows in the garden. `food` is what a pet gets to eat when it is picked.

@@ -14,7 +14,7 @@ const onHead = (a, dx, dy) => {
   const [c, s] = [Math.cos(a.pose.headRot), Math.sin(a.pose.headRot)];
   return { x: h.x + (dx * c - dy * s) * a.s * a.dir, y: h.y + (dx * s + dy * c) * a.s };
 };
-const EAR = { puppy: [-66, -8], bunny: [-30, -112], kitten: [-46, -62], fox: [-46, -66], panda: [-50, -56] };
+const EAR = { puppy: [-66, -8], bunny: [-30, -112], kitten: [-46, -62], fox: [-46, -66], panda: [-50, -56], lion: [-52, -58] };
 const STEPS = {
   heart: { line: LINES.vetHeart, act: 'sitUp', glad: 'cuddle', noise: 'heartbeat', every: 0.62, at: (a) => ({ x: a.x + 26 * a.s * a.dir, y: a.y - a.z - 72 * a.s }) },
   ears: { line: LINES.vetEars, act: 'tilt', glad: 'tilt', noise: 'sparkle', every: 0.6, at: (a) => onHead(a, ...EAR[a.pet.species]) },

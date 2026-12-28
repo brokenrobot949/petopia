@@ -334,7 +334,55 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
 .switch.on i { transform: translateX(32px); }
 .note { margin: 0; font-weight: 500; font-size: 16px; opacity: 0.85; }
 
+/* Answers at the chalkboard: extra big, because there are only three */
+.btn.answer { width: calc(var(--btn) * 1.24); height: calc(var(--btn) * 1.24); transition: transform 0.09s, opacity 0.2s; }
+.btn.answer b { font-size: calc(var(--btn) * 0.76); line-height: 1; }
+.btn.answer .pic { width: 86%; }
+.btn.answer.empty { visibility: hidden; }
+.btn.answer.tried { opacity: 0.45; animation: nudge 0.4s; }
+.btn.answer.glow { box-shadow: 0 0 0 8px var(--sun), 0 10px 18px rgba(90, 58, 78, 0.22); animation: want 1.1s ease-in-out infinite; }
+.btn.answer.right { opacity: 1; background: #dff3da; box-shadow: 0 0 0 8px var(--green), 0 10px 18px rgba(90, 58, 78, 0.22); animation: yes 0.5s ease-out; }
+.answered .answer:not(.right) { opacity: 0.25; animation: none; box-shadow: none; }
+.answered .btn { pointer-events: none; }
+.answered .btn.small { pointer-events: auto; }
+@keyframes yes { 40% { transform: translateY(-16px) scale(1.14); } }
+
+/* The pet whose menu is showing */
+.btn.diner { width: calc(var(--btn) * 0.92); height: calc(var(--btn) * 0.92); align-self: center; border-radius: 50%; background: #fff3cf; box-shadow: 0 0 0 5px var(--sun), 0 10px 18px rgba(90, 58, 78, 0.22); overflow: hidden; }
+.btn.diner .petpic { width: 100%; height: 100%; }
+
+/* My Pets, once the room is full: who is napping, and a place for a new pet */
+.petrow.second { align-items: stretch; }
+.petrow.second .petcard.add { flex: 0 1 auto; flex-direction: row; padding: 6px 22px 6px 12px; gap: 12px; }
+.petrow.second .petcard.add .name { white-space: nowrap; }
+.petrow.second .petcard.add .pic { width: 56px; height: 56px; }
+.petrow.second .petcard.add .price .pic { width: 30px; height: 30px; }
+.naps { flex: 0 1 auto; min-width: 0; min-height: clamp(84px, 13vmin, 112px); display: flex; align-items: center; gap: 6px; padding: 4px 22px 4px 14px; border-radius: 26px; background: #5b5a94; box-shadow: 0 5px 0 #403f70; color: #fff; font-size: clamp(20px, 3.6vmin, 32px); }
+.naps .pic { width: clamp(52px, 9vmin, 76px); height: auto; background: var(--cream); border-radius: 50%; padding: 8px; margin-right: 6px; }
+.naps .petpic { width: clamp(64px, 11vmin, 96px); height: auto; min-width: 0; }
+.naps.down { transform: translateY(4px); }
+
+/* Choosing who is out playing */
+.seatrow { display: flex; align-items: center; justify-content: center; gap: clamp(16px, 4vmin, 44px); }
+.seats { display: flex; gap: clamp(8px, 1.6vmin, 14px); }
+.seats i { width: clamp(46px, 8vmin, 66px); height: clamp(46px, 8vmin, 66px); border-radius: 50%; border: 5px dashed #d8c6b8; display: grid; place-items: center; }
+.seats i .pic { width: 74%; height: auto; }
+.seats i.taken { border: 5px solid var(--green); background: #dff3da; }
+.seats i.over { border: 5px solid var(--sun); background: #fff3cf; animation: breathe 0.9s ease-in-out infinite; }
+.seats.nudge { animation: nudge 0.4s; }
+@keyframes nudge { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+.team { display: grid; grid-template-columns: repeat(5, 1fr); gap: clamp(8px, 1.8vmin, 16px); padding: 6px 6px 12px; }
+.mate { position: relative; min-width: 0; border-radius: 26px; background: #5b5a94; color: #fff; box-shadow: 0 5px 0 #403f70; padding: 4px 6px 12px; display: flex; flex-direction: column; align-items: center; }
+.mate .petpic { width: 100%; max-width: 26vmin; height: auto; }
+.mate .name { font-size: clamp(17px, 3vmin, 27px); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mate .badge { position: absolute; top: 8px; right: 8px; width: 42px; height: 42px; border-radius: 50%; background: #403f70; display: grid; place-items: center; }
+.mate .badge .pic { width: 28px; height: 28px; }
+.mate.out { background: #fff; color: var(--ink); box-shadow: 0 5px 0 #9ccf90, 0 0 0 5px var(--green); }
+.mate.out .badge { background: var(--green); }
+.mate.down { transform: translateY(4px); }
+
 @media (orientation: portrait) {
+  .team { grid-template-columns: repeat(3, 1fr); }
   .naming { flex-direction: column; }
   .petrow { flex-wrap: wrap; }
   .petcard { flex-basis: 30%; }
@@ -342,5 +390,5 @@ button:focus-visible, input:focus-visible { outline: 5px solid #4f8fe8; outline-
   #caption { top: calc(var(--btn) + 36px); max-width: 80vw; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn.wanted, #startbtn, .price.take { animation: none; }
+  .btn.wanted, #startbtn, .price.take, .seats i.over { animation: none; }
 }
